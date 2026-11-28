@@ -11,6 +11,8 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 ## [NEXT RELEASE]
 
+## [0.5.9](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-11-28
+
 ### Added
 
 #### Tooling & deployment
@@ -19,6 +21,7 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 - An alarm on error-level server log lines notifies an SNS topic, with an optional email subscriber (`server_logs_alarm_email`).
 - Prod exports the RDS `postgresql` and `upgrade` logs to CloudWatch with 30 days retention. Apply this as its own reviewed change, since it modifies the live instance.
 - The Terraform plan role may read CloudWatch alarms, metric filters, and SNS topics. Apply `envs/shared` to pick this up.
+- Dig and prod deployed version pins are `v0.5.9`
 
 ### Changed
 
