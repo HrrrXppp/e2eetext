@@ -17,5 +17,7 @@ services:
         awslogs-group: ${CLOUDWATCH_LOGS_GROUP}
         awslogs-create-group: "false"
         tag: "{{.Name}}/{{.ID}}"
+        # mode and max-buffer-size are log options, so they live here and
+        # not beside driver/options (Compose rejects them there).
         mode: non-blocking
         max-buffer-size: 4m

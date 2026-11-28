@@ -78,6 +78,22 @@ if [ ! -d "$REPO_ROOT/maintenance/ec2" ]; then
   exit 1
 fi
 
+# An existing checkout is never updated by this script, so it may predate the
+# CloudWatch overlay and the deploy.sh that adds it. When shipping logs is
+# requested, fetch just those two files from the configured branch. If the
+# fetch fails, the server keeps the json-file driver and the script goes on.
+if [ -n "$LOG_GROUP" ] \
+  && { [ ! -f "$REPO_ROOT/maintenance/ec2/docker-compose.cloudwatch.yml" ] \
+    || ! grep -q CLOUDWATCH_LOGS_GROUP "$REPO_ROOT/maintenance/ec2/deploy.sh"; }; then
+  if git -C "$REPO_ROOT" fetch --depth 1 "$REPO_URL" "$REPO_BRANCH" \
+    && git -C "$REPO_ROOT" checkout FETCH_HEAD -- \
+      maintenance/ec2/docker-compose.cloudwatch.yml maintenance/ec2/deploy.sh; then
+    echo "Updated CloudWatch overlay and deploy.sh from $REPO_BRANCH."
+  else
+    echo "Could not fetch the CloudWatch overlay; logs stay on json-file." >&2
+  fi
+fi
+
 # A checkout that has not been updated still lists a client service.
 # That image is no longer published. Remove the container, then drop the
 # service, before deploy.sh pulls. A later checkout has no client service.
