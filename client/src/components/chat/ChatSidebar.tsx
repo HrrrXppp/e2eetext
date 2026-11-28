@@ -1,3 +1,4 @@
+import { AdSlot } from "@/components/ads/AdSlot";
 import { formatChatUpdatedAt, type Chat } from "@/lib/chats";
 
 type ChatSidebarProps = {
@@ -71,6 +72,7 @@ export function ChatSidebar({
           })}
         </ul>
       )}
+      <AdSlot placement="chat-sidebar" mobileOnly />
     </aside>
   );
 }

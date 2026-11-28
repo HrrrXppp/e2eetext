@@ -1,3 +1,4 @@
+import { AdSlot } from "@/components/ads/AdSlot";
 import { Footer } from "@/components/layout/Footer";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 
@@ -65,6 +66,7 @@ export function RoadmapPage() {
           ))}
         </ol>
       </main>
+      <AdSlot placement="page-bottom" />
       <Footer />
     </>
   );

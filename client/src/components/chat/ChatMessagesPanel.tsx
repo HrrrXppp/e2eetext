@@ -1,3 +1,4 @@
+import { AdSlot } from "@/components/ads/AdSlot";
 import { FormEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMarkMessageReadOnView } from "@/hooks/useMarkMessageReadOnView";
 import { formatChatUpdatedAt, type Chat } from "@/lib/chats";
@@ -111,6 +112,7 @@ export function ChatMessagesPanel({
     return (
       <section className="chats-page__panel chats-page__panel--empty">
         <p className="chats-page__status">Select a chat to view messages.</p>
+        <AdSlot placement="chat-empty" />
       </section>
     );
   }

@@ -1,3 +1,4 @@
+import { AdConsentNotice } from "@/components/ads/AdConsentNotice";
 import { OAUTH_CALLBACK_PATH } from "@/lib/api";
 import { AuthCallback } from "@/app/AuthCallback";
 import { ChatsPage } from "@/app/ChatsPage";
@@ -12,6 +13,15 @@ import { RoadmapPage } from "@/app/RoadmapPage";
 import { TermsPage } from "@/app/TermsPage";
 
 export function App() {
+  return (
+    <>
+      <AppRoutes />
+      <AdConsentNotice />
+    </>
+  );
+}
+
+function AppRoutes() {
   const { pathname } = window.location;
 
   if (pathname === OAUTH_CALLBACK_PATH) {

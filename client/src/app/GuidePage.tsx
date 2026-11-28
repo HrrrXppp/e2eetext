@@ -1,4 +1,4 @@
-import { AdSenseScript } from "@/components/ads/AdSenseScript";
+import { AdSlot } from "@/components/ads/AdSlot";
 import { Footer } from "@/components/layout/Footer";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { guides, type Guide } from "@/app/guides";
@@ -8,7 +8,6 @@ export function GuidePage({ guide }: { guide: Guide }) {
 
   return (
     <>
-      <AdSenseScript />
       <SiteHeader />
       <main className="legal guide">
         <p className="guide__crumb">
@@ -16,6 +15,7 @@ export function GuidePage({ guide }: { guide: Guide }) {
         </p>
         <h1 className="legal__title">{guide.title}</h1>
         <p className="legal__updated">{guide.summary}</p>
+        <AdSlot placement="page-inline" />
         {guide.body}
         <h2>Other guides</h2>
         <ul className="guide-index">
@@ -29,6 +29,7 @@ export function GuidePage({ guide }: { guide: Guide }) {
           ))}
         </ul>
       </main>
+      <AdSlot placement="page-bottom" />
       <Footer />
     </>
   );

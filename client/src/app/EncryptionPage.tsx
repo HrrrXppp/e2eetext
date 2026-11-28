@@ -1,4 +1,4 @@
-import { AdSenseScript } from "@/components/ads/AdSenseScript";
+import { AdSlot } from "@/components/ads/AdSlot";
 import { Footer } from "@/components/layout/Footer";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 
@@ -31,7 +31,6 @@ const parameters: ReadonlyArray<[string, string]> = [
 export function EncryptionPage() {
   return (
     <>
-      <AdSenseScript />
       <SiteHeader />
       <main className="legal encryption">
         <h1 className="legal__title">How encryption works</h1>
@@ -129,6 +128,7 @@ export function EncryptionPage() {
           </tbody>
         </table>
       </main>
+      <AdSlot placement="page-bottom" />
       <Footer />
     </>
   );

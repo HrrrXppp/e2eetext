@@ -1,3 +1,4 @@
+import { AdSlot } from "@/components/ads/AdSlot";
 import { guides } from "@/app/guides";
 import { Footer } from "@/components/layout/Footer";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -28,6 +29,7 @@ export function GuidesPage() {
           ))}
         </ul>
       </main>
+      <AdSlot placement="page-bottom" />
       <Footer />
     </>
   );

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -40,6 +41,7 @@ type Config struct {
 	RateLimits       RateLimits
 	Metrics          MetricsConfig
 	Sitemap          SitemapConfig
+	Ads              AdsConfig
 }
 
 // SitemapConfig is the public host list and the pages a sitemap may name.
@@ -180,6 +182,61 @@ func rateLimitOrDefault(cfg *RateLimitConfig, def RateLimitConfig) RateLimitConf
 	return *cfg
 }
 
+// AdsConfig configures the EthicalAds server-side integration (#167). Ads are
+// off unless Enabled is set and both Publisher and Token are present; the
+// client then shows only its own house ad. Token is a secret and is never sent
+// to the browser.
+type AdsConfig struct {
+	Enabled     bool
+	Publisher   string
+	Token       string
+	Timeout     time.Duration
+	CacheTTL    time.Duration
+	DecisionURL string
+}
+
+// Active reports whether the server should call the ad network.
+func (a AdsConfig) Active() bool {
+	return a.Enabled && a.Publisher != "" && a.Token != ""
+}
+
+const (
+	defaultAdsTimeout     = 1500 * time.Millisecond
+	defaultAdsCacheTTL    = 60 * time.Second
+	defaultAdsDecisionURL = "https://server.ethicalads.io/api/v1/decision/"
+)
+
+type fileAds struct {
+	Enabled         bool   `json:"enabled"`
+	Publisher       string `json:"publisher"`
+	Token           string `json:"token"`
+	TimeoutMillis   int    `json:"timeout_ms"`
+	CacheTTLSeconds int    `json:"cache_ttl_seconds"`
+}
+
+func normalizeAds(file *fileAds) (AdsConfig, error) {
+	cfg := AdsConfig{Timeout: defaultAdsTimeout, CacheTTL: defaultAdsCacheTTL, DecisionURL: defaultAdsDecisionURL}
+	if file == nil {
+		return cfg, nil
+	}
+	if file.TimeoutMillis < 0 || file.CacheTTLSeconds < 0 {
+		return AdsConfig{}, fmt.Errorf("ads.timeout_ms and ads.cache_ttl_seconds must not be negative")
+	}
+	cfg.Enabled = file.Enabled
+	cfg.Publisher = strings.TrimSpace(file.Publisher)
+	cfg.Token = strings.TrimSpace(file.Token)
+	if file.TimeoutMillis > 0 {
+		cfg.Timeout = time.Duration(file.TimeoutMillis) * time.Millisecond
+	}
+	if file.CacheTTLSeconds > 0 {
+		cfg.CacheTTL = time.Duration(file.CacheTTLSeconds) * time.Second
+	}
+	if cfg.Enabled && (cfg.Publisher == "" || cfg.Token == "") {
+		return AdsConfig{}, fmt.Errorf("ads.publisher and ads.token are required when ads.enabled is true")
+	}
+	return cfg, nil
+}
+
 type fileSitemap struct {
 	Hosts []string `json:"hosts"`
 	Paths []string `json:"paths"`
@@ -189,6 +246,7 @@ type fileConfig struct {
 	OAuthCredentials map[string]OAuthCredential `json:"oauth_credentials"`
 	RateLimits       fileRateLimits             `json:"rate_limits"`
 	Sitemap          *fileSitemap               `json:"sitemap"`
+	Ads              *fileAds                   `json:"ads"`
 }
 
 func Load() (Config, error) {
@@ -219,7 +277,13 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
+	ads, err := normalizeAds(fileCfg.Ads)
+	if err != nil {
+		return Config{}, err
+	}
+
 	return Config{
+		Ads:              ads,
 		Addr:             addr,
 		DatabaseURL:      databaseURL,
 		OAuthCredentials: oauthCredentials,

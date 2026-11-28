@@ -59,6 +59,12 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, db *sql.DB
 	mux.Handle("GET /sitemap.xml", seo)
 	mux.Handle("GET /robots.txt", seo)
 
+	// Public, unauthenticated, no cookies read. Per-IP limited so a visitor
+	// cannot drive unbounded upstream calls (cache hits are free of those).
+	adsLimit := middleware.RateLimit(middleware.RateLimitConfig{RequestsPerMinute: 30, Burst: 10}, middleware.IPKey)
+	adsHandler := handler.NewAdsHandler(cfg.Ads, logger)
+	mux.Handle("GET /api/ads/slot", adsLimit(adsHandler))
+
 	authHandler := handler.NewAuthHandler(authService, nodeRegistry)
 	mux.Handle("GET /api/v1/auth/providers", authLimit(http.HandlerFunc(authHandler.ListProviders)))
 	mux.Handle("GET /api/v1/auth/{provider}/login", authLimit(http.HandlerFunc(authHandler.Login)))

@@ -1,3 +1,4 @@
+import { AdSlot } from "@/components/ads/AdSlot";
 import type { ReactNode } from "react";
 import { Footer } from "@/components/layout/Footer";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -173,6 +174,8 @@ export function Main() {
             ))}
           </ul>
         </section>
+
+        <AdSlot placement="page-bottom" />
 
         <Footer />
       </div>

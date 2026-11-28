@@ -1,3 +1,4 @@
+import { AdSlot } from "@/components/ads/AdSlot";
 import { useState } from "react";
 import { Footer } from "@/components/layout/Footer";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -55,6 +56,7 @@ export function ContactPage() {
         <h2>Response time</h2>
         <p>We read every message and reply as soon as we can.</p>
       </main>
+      <AdSlot placement="page-bottom" />
       <Footer />
     </>
   );

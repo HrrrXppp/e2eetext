@@ -34,14 +34,14 @@ export function PrivacyPolicyPage() {
 
       <h2>Advertising and cookies</h2>
       <p>
-        E2EE Text is intended to be supported by advertising and donations. When ads are
-        enabled, third-party vendors, including Google, may use cookies to serve ads based
-        on your prior visits to this and other websites. You can opt out of personalized
-        advertising at{" "}
-        <a href="https://www.google.com/settings/ads" target="_blank" rel="noopener noreferrer">
-          Google Ads Settings
-        </a>
-        . Ads are never shown inside your encrypted conversations.
+        E2EE Text is supported by advertising and donations. Ads come from EthicalAds, a
+        privacy-focused network. They use no cookies and no tracking scripts: our server asks the
+        network for an ad that matches only the type of page (privacy, encryption, security),
+        never you. Ads never receive your chats, messages, account or profile data. If you accept
+        the notice shown on first visit, the request also includes your IP address and browser
+        name for fraud filtering. If you decline, it includes neither. Your choice is stored in
+        this browser&apos;s <code>localStorage</code>. Ads are never shown inside an open
+        encrypted conversation or in the sign-in window.
       </p>
 
       <h2>How information is used</h2>

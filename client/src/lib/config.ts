@@ -9,3 +9,8 @@ export const CONTACT_URL = "https://github.com/HrrrXppp/e2eetext/issues";
 
 export const HELP_EMAIL = "help@e2eetext.com";
 export const MARKETING_EMAIL = "marketing@e2eetext.com";
+
+// Ads are off unless the client is built with `VITE_ADS_ENABLED=true`. The
+// server also has its own switch (`ads.enabled` in config.json); with ads on
+// here and off there, visitors only see the house ad.
+export const adsEnabled: boolean = import.meta.env.VITE_ADS_ENABLED === "true";

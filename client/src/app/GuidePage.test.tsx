@@ -25,7 +25,7 @@ describe("GuidePage", () => {
     expect(screen.getByRole("link", { name: "Guides" })).toHaveAttribute("href", "/guides");
     expect(screen.queryByRole("link", { name: /Disappearing messages/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Chat keys/ })).toHaveAttribute("href", "/guides/chat-keys");
-    expect(document.querySelectorAll(SCRIPT_SELECTOR)).toHaveLength(1);
+    expect(document.querySelector(SCRIPT_SELECTOR)).toBeNull();
   });
 
   it("has a page for every guide path", () => {

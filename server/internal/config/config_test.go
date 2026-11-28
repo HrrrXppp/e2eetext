@@ -461,3 +461,17 @@ func TestMetricsConfigEnabled(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeAds(t *testing.T) {
+	got, err := normalizeAds(nil)
+	if err != nil || got.Active() || got.Timeout != defaultAdsTimeout {
+		t.Fatalf("nil ads = %+v, %v; want inactive defaults", got, err)
+	}
+	if _, err := normalizeAds(&fileAds{Enabled: true}); err == nil {
+		t.Fatal("enabled without publisher/token must fail")
+	}
+	got, err = normalizeAds(&fileAds{Enabled: true, Publisher: " p ", Token: " t ", TimeoutMillis: 500, CacheTTLSeconds: 5})
+	if err != nil || !got.Active() || got.Publisher != "p" || got.Token != "t" || got.Timeout.Milliseconds() != 500 || got.CacheTTL.Seconds() != 5 {
+		t.Fatalf("ads = %+v, %v", got, err)
+	}
+}

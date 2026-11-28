@@ -12,6 +12,13 @@
     "default": { "requests_per_minute": 200, "burst": 40 },
     "ws": { "requests_per_minute": 20, "burst": 5 }
   },
+  "ads": {
+    "enabled": false,
+    "publisher": "",
+    "token": "",
+    "timeout_ms": 1500,
+    "cache_ttl_seconds": 60
+  },
   "sitemap": {
     "hosts": ["e2eetext.com", "e2eetext.io", "e2eetext.net", "e2eetext.org", "dev.e2eetext.com"],
     "paths": ["/", "/privacy", "/terms", "/roadmap", "/encryption", "/guides", "/guides/what-the-server-can-see", "/guides/chat-keys", "/guides/disappearing-messages", "/guides/identity-backup", "/guides/who-you-are-talking-to", "/contact"]

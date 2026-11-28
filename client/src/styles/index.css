@@ -1794,3 +1794,112 @@ body.has-dev-instance-banner .site-head {
   margin: 0;
   color: var(--muted);
 }
+
+/* Ads (#167): one plain card per placement, fixed minimum height so the
+   page does not jump when the ad arrives. */
+.ad-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  box-sizing: border-box;
+  min-height: 5rem;
+  max-width: 72rem;
+  width: calc(100% - 2.5rem);
+  margin: 1rem auto;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: rgba(15, 22, 40, 0.5);
+  font-size: 0.875rem;
+}
+
+.ad-slot__label {
+  font-size: 0.6875rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.ad-slot__image {
+  max-height: 4rem;
+  max-width: 100%;
+  object-fit: contain;
+  align-self: flex-start;
+}
+
+.ad-slot__pixel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.ad-slot--chat-empty {
+  max-width: 24rem;
+  margin: 1.5rem 0 0;
+  width: 100%;
+}
+
+.ad-slot--chat-sidebar {
+  flex-shrink: 0;
+  min-height: 0;
+  width: auto;
+  margin: 0.5rem;
+  padding: 0.5rem;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.ad-slot--page-inline {
+  margin: 1rem 0;
+  width: 100%;
+}
+
+.ad-consent {
+  position: fixed;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 40;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: rgba(12, 18, 32, 0.97);
+  font-size: 0.875rem;
+}
+
+.ad-consent__text,
+.ad-consent__why {
+  margin: 0 0 0.5rem;
+}
+
+.ad-consent__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+
+.ad-consent__actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.ad-consent__button {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.ad-consent__button--secondary {
+  background: transparent;
+}

@@ -13,6 +13,12 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 ### Added
 
+#### Ads
+
+- EthicalAds through its server-side API: `GET /api/ads/slot` (token stays on the server, fixed keywords per placement, https-only links, HTML stripped, per-IP rate limit, short per-placement cache, `204` on any failure), configured by `ads` in `config.json` (off by default) (#167)
+- `AdSlot` on the chats empty state, the mobile chat list, above the footer of every public page and inside guides, with a house ad fallback; enabled by `VITE_ADS_ENABLED=true` (#167)
+- A one-time ad notice on every page: Accept forwards IP and user agent to the ad network, Decline sends neither (#167)
+
 #### Tooling & deployment
 
 - Production server logs go to CloudWatch Logs (`/e2eetext/<env>/server`, 30 days retention) through Docker's `awslogs` driver, enabled by `CLOUDWATCH_LOGS_GROUP` and written by the Terraform boot deploy. Prod is on by default. Dev is opt-in (`server_logs_enabled`).
@@ -21,6 +27,10 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 - The Terraform plan role may read CloudWatch alarms, metric filters, and SNS topics. Apply `envs/shared` to pick this up.
 
 ### Changed
+
+#### Client
+
+- The AdSense script is removed from `/encryption` and the guides; the privacy policy describes the EthicalAds setup (#167)
 
 #### Server
 
