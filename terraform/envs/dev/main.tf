@@ -97,7 +97,9 @@ module "ec2" {
   metrics_namespace = var.metrics_namespace
 
   # #94: ship the server container logs to CloudWatch Logs.
-  log_group_name = local.server_log_group_name
+  # Read from the module (not the local) so the group exists before the
+  # instance role policy and the SSM association that use it.
+  log_group_name = var.server_logs_enabled ? module.server_logs[0].log_group_name : ""
 
   tags = var.tags
 }
