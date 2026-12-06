@@ -394,6 +394,34 @@ body.has-dev-instance-banner .site-head {
   flex-shrink: 0;
 }
 
+.chat-settings__add {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  margin-top: 1rem;
+}
+
+.chat-settings__add .new-chat-dialog__member-list {
+  min-width: 0;
+}
+
+.chat-settings__add .new-chat-dialog__member {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chat-settings__pending-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chat-settings__add .new-chat-dialog__remove {
+  flex-shrink: 0;
+}
+
 .chat-settings__badge {
   flex-shrink: 0;
   margin-left: 0.5rem;
