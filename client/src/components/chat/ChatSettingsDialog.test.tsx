@@ -1,7 +1,12 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatSettingsDialog } from "@/components/chat/ChatSettingsDialog";
 import type { Chat, ChatMember } from "@/lib/chats";
+
+const indexCss = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../styles/index.css"), "utf8");
 
 const getChatMembers = vi.fn();
 const removeMember = vi.fn();
@@ -181,6 +186,62 @@ describe("ChatSettingsDialog", () => {
     expect(await screen.findByText("Dave")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Chat members" })).toHaveTextContent("Carol");
     expect(screen.queryByRole("button", { name: "Add 2 members" })).not.toBeInTheDocument();
+  });
+
+  it("lays the Add members controls out in a spaced column container", async () => {
+    const carol = member("node/carol", "Carol");
+    searchUsers.mockResolvedValue([carol]);
+    render(<ChatSettingsDialog chat={chat} currentUserId="node/alice" onClose={vi.fn()} />);
+    await screen.findByText("Bob");
+    await selectUser("Carol");
+
+    const addMembers = screen.getByRole("button", { name: "Add members" });
+    const confirm = screen.getByRole("button", { name: "Add 1 member" });
+    const container = addMembers.parentElement as HTMLElement;
+    expect(container).toHaveClass("chat-settings__add");
+    expect(confirm.parentElement).toBe(container);
+    expect(screen.getByRole("list", { name: "Members to add" }).parentElement).toBe(container);
+    const membersList = screen.getByRole("list", { name: "Chat members" });
+    expect(container.contains(membersList)).toBe(false);
+
+    const rule = /\.chat-settings__add\s*\{([^}]*)\}/.exec(indexCss);
+    expect(rule?.[1]).toMatch(/display:\s*flex/);
+    expect(rule?.[1]).toMatch(/flex-direction:\s*column/);
+    expect(rule?.[1]).toMatch(/gap:\s*[\d.]+rem/);
+    expect(rule?.[1]).toMatch(/margin-top:\s*[\d.]+rem/);
+  });
+
+  it("truncates a long pending member name instead of overflowing the dialog", async () => {
+    const longName = "Bartholomew ".repeat(12).trim();
+    const longUser = member("node/long", longName);
+    searchUsers.mockResolvedValue([longUser]);
+    render(<ChatSettingsDialog chat={chat} currentUserId="node/alice" onClose={vi.fn()} />);
+    await screen.findByText("Bob");
+    fireEvent.click(await screen.findByRole("button", { name: "Add members" }));
+    fireEvent.change(screen.getByLabelText(/Search/i), {
+      target: { value: "Bart" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    const row = (await screen.findByText(longName)).closest("li") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Add" }));
+
+    const pendingList = await screen.findByRole("list", {
+      name: "Members to add",
+    });
+    const label = within(pendingList).getByText(longName);
+    expect(label).toHaveClass("chat-settings__pending-label");
+    expect(label).toHaveAttribute("title", longName);
+    expect(
+      within(pendingList).getByRole("button", {
+        name: `Do not add ${longName}`,
+      }),
+    ).toBeInTheDocument();
+
+    const rule = /\.chat-settings__pending-label\s*\{([^}]*)\}/.exec(indexCss);
+    expect(rule?.[1]).toMatch(/overflow:\s*hidden/);
+    expect(rule?.[1]).toMatch(/text-overflow:\s*ellipsis/);
+    expect(rule?.[1]).toMatch(/white-space:\s*nowrap/);
+    expect(rule?.[1]).toMatch(/min-width:\s*0/);
   });
 
   it("excludes current members from the search and shows an error when adding fails", async () => {
