@@ -3,5 +3,5 @@
 # Edit this value and terraform apply.
 
 locals {
-  deployed_version = "v0.5.10"
+  deployed_version = "v0.6.0"
 }
