@@ -11,6 +11,10 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 ## [NEXT RELEASE]
 
+### Changed
+
+- `GET /health` is no longer logged on every probe (#170). The server logs one `health state changed` line when the returned status changes, and one baseline line (`from=none`) at the first probe after startup. Each line carries the running `version`, so a restart on a new version is visible. Other requests are logged as before.
+
 ## [0.5.9](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-11-28
 
 ### Added
