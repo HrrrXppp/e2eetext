@@ -81,7 +81,7 @@ func Logging(logger *slog.Logger) func(http.Handler) http.Handler {
 			if status == 0 {
 				status = http.StatusOK
 			}
-			if r.Method == http.MethodGet && r.URL.Path == "/health" {
+			if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == "/health" {
 				from, first, changed := health.observe(status)
 				if !changed {
 					return
