@@ -185,7 +185,7 @@ All JSON and WebSocket endpoints are versioned under `/api/v1`. `/health` is unv
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/health` | Health check (`status`, `version`) |
+| `GET` | `/health` | Health check (`status`, `version`). The server logs it only when the status changes (`health state changed`, with `from`, `to` and `version`), plus one baseline line (`from=none`) at the first probe after startup; a new version shows up in that baseline line after a restart |
 | `GET` | `/api/v1/auth/providers` | List OIDC providers |
 | `GET` | `/api/v1/auth/{provider}/login` | Start OIDC login (e.g. `google`, `apple`) |
 | `GET`, `POST` | `/api/v1/auth/{provider}/callback` | OAuth callback; redirects to client with tokens. `POST` is for providers using `response_mode=form_post` (Apple) |
