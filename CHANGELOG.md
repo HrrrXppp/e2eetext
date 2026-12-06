@@ -11,6 +11,18 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 ## [NEXT RELEASE]
 
+## [0.5.11](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-06
+
+### Fixed
+
+#### Server
+
+- `HEAD /health` follows the same logging rule as `GET /health`: the server logs it only when the returned status changes (#170).
+
+#### Tooling & deployment
+
+- Dig and prod deployed version pins are `v0.5.11`
+
 ## [0.5.10](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-06
 
 ### Added
