@@ -191,7 +191,9 @@ export function ChatSettingsDialog({ chat, currentUserId, onClose }: ChatSetting
               <ul className="new-chat-dialog__member-list" aria-label="Members to add">
                 {pending.map((user) => (
                   <li key={user.id} className="new-chat-dialog__member">
-                    <span>{userLabel(user.name, user.id)}</span>
+                    <span className="chat-settings__pending-label" title={userLabel(user.name, user.id)}>
+                      {userLabel(user.name, user.id)}
+                    </span>
                     <button
                       type="button"
                       className="new-chat-dialog__remove"
