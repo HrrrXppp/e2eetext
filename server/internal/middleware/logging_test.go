@@ -83,6 +83,7 @@ func TestLogging_HealthLogsOnlyStateChanges(t *testing.T) {
 	}))
 	probe := func() {
 		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/health", nil))
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodHead, "/health", nil))
 	}
 
 	for i := 0; i < 5; i++ {
