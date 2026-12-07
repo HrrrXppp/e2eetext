@@ -373,6 +373,10 @@ func (s *messageChatRepoStub) ListMembers(_ context.Context, _ string) ([]domain
 	return nil, nil
 }
 
+func (s *messageChatRepoStub) MemberCount(_ context.Context, _ string) (int, error) {
+	return 0, nil
+}
+
 func (s *messageChatRepoStub) RemoveMember(_ context.Context, _, _ string) error {
 	return nil
 }

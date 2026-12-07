@@ -15,6 +15,7 @@ type chatRepoStub struct {
 	admins     map[string]bool
 	removeErr  error
 	removedIDs []string
+	soleMember bool
 }
 
 func (s *chatRepoStub) List(_ context.Context, _ repository.ChatFilter) ([]domain.Chat, error) {
@@ -43,6 +44,13 @@ func (s *chatRepoStub) RemoveMember(_ context.Context, _, userID string) error {
 	}
 	s.removedIDs = append(s.removedIDs, userID)
 	return nil
+}
+
+func (s *chatRepoStub) MemberCount(_ context.Context, _ string) (int, error) {
+	if s.soleMember {
+		return 1, nil
+	}
+	return len(s.members), nil
 }
 
 func (s *chatRepoStub) UnreadCountsForChat(_ context.Context, _ string) ([]repository.ChatUnreadCount, error) {
@@ -268,6 +276,77 @@ func TestChatService_RemoveMember(t *testing.T) {
 				t.Fatalf("RemoveMember repo calls = %d, want %d", len(tt.repo.removedIDs), tt.wantCalls)
 			}
 		})
+	}
+}
+
+func TestChatService_Leave(t *testing.T) {
+	tests := []struct {
+		name      string
+		repo      *chatRepoStub
+		callerID  string
+		wantErr   error
+		wantCalls int
+	}{
+		{
+			name:      "plain member leaves",
+			repo:      &chatRepoStub{members: map[string]bool{rmAdminID: true, rmMemberID: true}, admins: map[string]bool{rmAdminID: true}},
+			callerID:  rmMemberID,
+			wantCalls: 1,
+		},
+		{
+			name:      "admin leaves while another admin remains",
+			repo:      &chatRepoStub{members: map[string]bool{rmAdminID: true, rmMemberID: true}, admins: map[string]bool{rmAdminID: true, rmMemberID: true}},
+			callerID:  rmAdminID,
+			wantCalls: 1,
+		},
+		{
+			name:     "last admin with others rejected",
+			repo:     &chatRepoStub{members: map[string]bool{rmAdminID: true, rmMemberID: true}, admins: map[string]bool{rmAdminID: true}, removeErr: repository.ErrLastChatAdmin},
+			callerID: rmAdminID,
+			wantErr:  repository.ErrLastChatAdmin,
+		},
+		{
+			name:     "last member rejected",
+			repo:     &chatRepoStub{members: map[string]bool{rmAdminID: true}, admins: map[string]bool{rmAdminID: true}, soleMember: true},
+			callerID: rmAdminID,
+			wantErr:  ErrChatLastMember,
+		},
+		{
+			name:     "non-member denied",
+			repo:     &chatRepoStub{members: map[string]bool{rmMemberID: true}},
+			callerID: rmOutsider,
+			wantErr:  ErrChatAccessDenied,
+		},
+		{
+			name:     "membership vanished concurrently",
+			repo:     &chatRepoStub{members: map[string]bool{rmAdminID: true, rmMemberID: true}, removeErr: repository.ErrChatMemberNotFound},
+			callerID: rmMemberID,
+			wantErr:  ErrChatAccessDenied,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, tokenUser := newRemoveMemberService(tt.repo, tt.callerID, rmSubjAdmin)
+			userID, err := svc.Leave(context.Background(), rmChatID, tokenUser)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Leave() error = %v, want %v", err, tt.wantErr)
+			}
+			if err == nil && userID != tt.callerID {
+				t.Fatalf("Leave() user = %q, want %q", userID, tt.callerID)
+			}
+			if len(tt.repo.removedIDs) != tt.wantCalls {
+				t.Fatalf("RemoveMember repo calls = %d, want %d", len(tt.repo.removedIDs), tt.wantCalls)
+			}
+			if tt.wantCalls == 1 && tt.repo.removedIDs[0] != tt.callerID {
+				t.Fatalf("removed %q, want caller %q", tt.repo.removedIDs[0], tt.callerID)
+			}
+		})
+	}
+
+	svc, tokenUser := newRemoveMemberService(&chatRepoStub{}, rmMemberID, rmSubjAdmin)
+	if _, err := svc.Leave(context.Background(), " ", tokenUser); !errors.Is(err, ErrChatIDRequired) {
+		t.Fatalf("Leave() blank chat error = %v, want %v", err, ErrChatIDRequired)
 	}
 }
 

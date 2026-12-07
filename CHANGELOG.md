@@ -11,6 +11,16 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 ## [NEXT RELEASE]
 
+### Added
+
+#### Server
+
+- `DELETE /api/v1/chat/{nodeId}/{localId}/members/me` lets any member leave a chat. The last admin cannot leave while other members remain, and the last remaining member cannot leave; both get `400`. The leaver's own connections receive `chat.removed` (#14).
+
+#### Client
+
+- A **Leave chat** button in Chat Settings, with a confirm prompt and the server's refusal message when leaving is not allowed (#14).
+
 ## [0.5.11](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-06
 
 ### Fixed

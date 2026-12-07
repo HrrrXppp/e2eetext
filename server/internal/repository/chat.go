@@ -38,6 +38,8 @@ type ChatRepository interface {
 	ListMembers(ctx context.Context, chatID string) ([]domain.ChatMember, error)
 	// RemoveMember deletes the user's membership, unread state, key wraps and admin row for the chat in one transaction.
 	RemoveMember(ctx context.Context, chatID, userID string) error
+	// MemberCount returns how many users are members of the chat.
+	MemberCount(ctx context.Context, chatID string) (int, error)
 	UnreadCountsForChat(ctx context.Context, chatID string) ([]ChatUnreadCount, error)
 	ListUnreadChatsForUser(ctx context.Context, userID string) ([]UserChatUnread, error)
 }

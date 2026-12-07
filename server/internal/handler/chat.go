@@ -328,6 +328,45 @@ func (h *ChatHandler) RemoveMember(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Leave removes the calling user from the chat. Any member may call it.
+func (h *ChatHandler) Leave(w http.ResponseWriter, r *http.Request) {
+	tokenUser, ok := service.TokenUserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, errors.New("unauthorized"))
+		return
+	}
+
+	chatID, err := h.node.LocalID(scopedIDFromPath(r))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+
+	userID, err := h.service.Leave(r.Context(), chatID, tokenUser)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrChatAccessDenied):
+			writeError(w, http.StatusForbidden, err)
+		case errors.Is(err, repository.ErrLastChatAdmin):
+			writeError(w, http.StatusBadRequest, errors.New("you are the last admin of this chat; promote another member to admin before leaving"))
+		case errors.Is(err, service.ErrChatLastMember), errors.Is(err, service.ErrChatIDRequired):
+			writeError(w, http.StatusBadRequest, err)
+		default:
+			writeError(w, http.StatusInternalServerError, err)
+		}
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+	if h.hub != nil {
+		// Tells the leaver's other tabs and devices to drop the chat.
+		h.hub.NotifyChatRemoved(userID, ws.ChatRemovedEvent{
+			Type:   ws.EventTypeChatRemoved,
+			ChatID: h.node.ScopeID(chatID),
+		})
+	}
+}
+
 func (h *ChatHandler) notifyChatAdded(userIDs []string, chatID string) {
 	if h.hub == nil {
 		return

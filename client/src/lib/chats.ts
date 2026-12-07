@@ -116,6 +116,30 @@ export async function removeMember(chatId: string, userId: string): Promise<void
   }
 }
 
+/**
+ * Leaves a chat as the current user. A 400 means the server refused (last admin with other members, or last
+ * member); its message is passed through so the UI can tell the user what to do.
+ */
+export async function leaveChat(chatId: string): Promise<void> {
+  const response = await fetch(`${API_V1}/chat/${chatId}/members/me`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+
+  if (response.status === 403) {
+    throw new Error("chat access denied");
+  }
+
+  if (response.status === 400) {
+    const detail = await serverErrorMessage(response);
+    throw new Error(detail || "failed to leave chat");
+  }
+
+  if (!response.ok) {
+    throw new Error("failed to leave chat");
+  }
+}
+
 async function serverErrorMessage(response: Response): Promise<string> {
   try {
     const data = (await response.json()) as { error?: unknown };

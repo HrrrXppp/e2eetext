@@ -292,11 +292,14 @@ export function ChatsPage() {
     [loadChats, user?.id],
   );
 
-  const handleChatRemoved = useCallback((event: ChatRemovedEvent) => {
-    setChats((current) => current.filter((chat) => chat.id !== event.chatId));
-    setSelectedChatId((selected) => (selected === event.chatId ? null : selected));
+  // Idempotent: called both after the user's own leave request and by the chat.removed event it triggers.
+  const dropChat = useCallback((chatId: string) => {
+    setChats((current) => current.filter((chat) => chat.id !== chatId));
+    setSelectedChatId((selected) => (selected === chatId ? null : selected));
     setSettingsOpen(false);
   }, []);
+
+  const handleChatRemoved = useCallback((event: ChatRemovedEvent) => dropChat(event.chatId), [dropChat]);
 
   const canManageChats = Boolean(user) && !authLoading;
   useChatSocket(canManageChats, handleChatUnread, handleChatAdded, handleChatRemoved);
@@ -345,6 +348,7 @@ export function ChatsPage() {
           chat={selectedChat}
           currentUserId={user.id}
           onClose={() => setSettingsOpen(false)}
+          onLeft={dropChat}
         />
       ) : null}
 

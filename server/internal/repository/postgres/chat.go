@@ -212,6 +212,16 @@ func (r *ChatRepository) RemoveMember(ctx context.Context, chatID, userID string
 	return nil
 }
 
+func (r *ChatRepository) MemberCount(ctx context.Context, chatID string) (int, error) {
+	var count int
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT COUNT(*)::int FROM user_chats WHERE chat_id = $1`, chatID).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count chat members: %w", err)
+	}
+
+	return count, nil
+}
+
 func (r *ChatRepository) UnreadCountsForChat(ctx context.Context, chatID string) ([]repository.ChatUnreadCount, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT uc.user_id, COUNT(um.message_id)::int

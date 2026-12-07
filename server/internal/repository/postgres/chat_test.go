@@ -451,3 +451,22 @@ func TestChatRepository_RemoveMember_LastAdminRollsBack(t *testing.T) {
 		t.Fatalf("sql expectations: %v", err)
 	}
 }
+
+func TestChatRepository_MemberCount(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("create sqlmock: %v", err)
+	}
+	defer db.Close()
+
+	mock.ExpectQuery(`SELECT COUNT\(\*\)::int FROM user_chats WHERE chat_id = \$1`).WithArgs("chat").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
+
+	count, err := NewChatRepository(db).MemberCount(context.Background(), "chat")
+	if err != nil || count != 3 {
+		t.Fatalf("MemberCount() = %d, %v, want 3, nil", count, err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("sql expectations: %v", err)
+	}
+}
