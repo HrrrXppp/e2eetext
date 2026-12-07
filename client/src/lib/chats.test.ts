@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addMembers, createChat, fetchChats, formatChatUpdatedAt, getChatMembers, removeMember } from "@/lib/chats";
+import { addMembers, createChat, fetchChats, formatChatUpdatedAt, getChatMembers, leaveChat, removeMember } from "@/lib/chats";
 
 const testNodeId = "99999999-9999-9999-9999-999999999999";
 const scopedUserId = `${testNodeId}/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
@@ -281,6 +281,45 @@ describe("removeMember", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
 
     await expect(removeMember(sampleChat.id, scopedUserId)).rejects.toThrow("failed to remove chat member");
+  });
+});
+
+describe("leaveChat", () => {
+  it("sends a DELETE to the members/me route", async () => {
+    localStorage.setItem("messenger_id_token", "token");
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(leaveChat(sampleChat.id)).resolves.toBeUndefined();
+
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/chat/${sampleChat.id}/members/me`, {
+      method: "DELETE",
+      headers: { Authorization: "Bearer token" },
+    });
+  });
+
+  it("passes the server message through on a 400", async () => {
+    localStorage.setItem("messenger_id_token", "token");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ error: "you are the last admin" }) }),
+    );
+
+    await expect(leaveChat(sampleChat.id)).rejects.toThrow("you are the last admin");
+  });
+
+  it("throws when access is denied", async () => {
+    localStorage.setItem("messenger_id_token", "token");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 403 }));
+
+    await expect(leaveChat(sampleChat.id)).rejects.toThrow("chat access denied");
+  });
+
+  it("throws on other failures", async () => {
+    localStorage.setItem("messenger_id_token", "token");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
+
+    await expect(leaveChat(sampleChat.id)).rejects.toThrow("failed to leave chat");
   });
 });
 

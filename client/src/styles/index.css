@@ -402,6 +402,11 @@ body.has-dev-instance-banner .site-head {
   margin-top: 1rem;
 }
 
+.chat-settings__leave {
+  display: flex;
+  margin-top: 1rem;
+}
+
 .chat-settings__add .new-chat-dialog__member-list {
   min-width: 0;
 }
