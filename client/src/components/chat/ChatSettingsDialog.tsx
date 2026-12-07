@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { NewChatMemberSearch } from "@/components/chat/NewChatMemberSearch";
-import { addMembers, getChatMembers, removeMember, type Chat, type ChatMember } from "@/lib/chats";
+import { addMembers, getChatMembers, leaveChat, removeMember, type Chat, type ChatMember } from "@/lib/chats";
 import { prepareAddMembers } from "@/lib/e2ee/session";
 import { userLabel, type User } from "@/lib/users";
 
@@ -8,9 +8,11 @@ type ChatSettingsDialogProps = {
   chat: Chat;
   currentUserId: string;
   onClose: () => void;
+  /** Called after the current user has left the chat, so the parent can drop it. */
+  onLeft: (chatId: string) => void;
 };
 
-export function ChatSettingsDialog({ chat, currentUserId, onClose }: ChatSettingsDialogProps) {
+export function ChatSettingsDialog({ chat, currentUserId, onClose, onLeft }: ChatSettingsDialogProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const [members, setMembers] = useState<ChatMember[]>([]);
@@ -20,6 +22,7 @@ export function ChatSettingsDialog({ chat, currentUserId, onClose }: ChatSetting
   const [view, setView] = useState<"members" | "search">("members");
   const [pending, setPending] = useState<User[]>([]);
   const [adding, setAdding] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const isAdmin = Boolean(chat.isAdmin);
 
   useEffect(() => {
@@ -89,6 +92,24 @@ export function ChatSettingsDialog({ chat, currentUserId, onClose }: ChatSetting
     },
     [chat.id],
   );
+
+  const handleLeave = useCallback(async () => {
+    const warning =
+      "Leave this chat? You will lose access to its messages. The chat key is not rotated, so you will keep any messages you already read.";
+    if (!window.confirm(warning)) {
+      return;
+    }
+
+    setLeaving(true);
+    setError(null);
+    try {
+      await leaveChat(chat.id);
+      onLeft(chat.id);
+    } catch (err) {
+      setError(leaveErrorMessage(err));
+      setLeaving(false);
+    }
+  }, [chat.id, onLeft]);
 
   const handleSelect = useCallback((user: User) => {
     setPending((current) => (current.some((item) => item.id === user.id) ? current : [...current, user]));
@@ -226,9 +247,30 @@ export function ChatSettingsDialog({ chat, currentUserId, onClose }: ChatSetting
             ) : null}
           </div>
         ) : null}
+
+        {view === "members" && !loading ? (
+          <div className="chat-settings__leave">
+            <button
+              type="button"
+              className="new-chat-dialog__back"
+              disabled={leaving}
+              onClick={() => void handleLeave()}
+            >
+              {leaving ? "Leaving..." : "Leave chat"}
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
+}
+
+function leaveErrorMessage(err: unknown): string {
+  const message = err instanceof Error ? err.message : "";
+  if (message.startsWith("you are the last ")) {
+    return `Could not leave chat: ${message}.`;
+  }
+  return "Could not leave chat. Try again.";
 }
 
 function addMembersErrorMessage(err: unknown): string {

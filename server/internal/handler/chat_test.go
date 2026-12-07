@@ -24,6 +24,7 @@ type stubChatRepo struct {
 	members       []domain.ChatMember
 	removeErr     error
 	removedIDs    []string
+	soleMember    bool
 }
 
 func (s *stubChatRepo) IsAdmin(_ context.Context, _, userID string) (bool, error) {
@@ -40,6 +41,13 @@ func (s *stubChatRepo) RemoveMember(_ context.Context, _, userID string) error {
 	}
 	s.removedIDs = append(s.removedIDs, userID)
 	return nil
+}
+
+func (s *stubChatRepo) MemberCount(_ context.Context, _ string) (int, error) {
+	if s.soleMember {
+		return 1, nil
+	}
+	return 2, nil
 }
 
 func (s *stubChatRepo) List(_ context.Context, filter repository.ChatFilter) ([]domain.Chat, error) {
@@ -581,6 +589,70 @@ func TestChatHandler_RemoveMember(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 			membersTestHandler(tt.repo).RemoveMember(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d (%s)", rec.Code, tt.wantStatus, rec.Body.String())
+			}
+			if tt.wantError != "" {
+				if got := errorMessage(t, rec); got != tt.wantError {
+					t.Fatalf("error = %q, want %q", got, tt.wantError)
+				}
+			}
+			if len(tt.repo.removedIDs) != tt.wantRemove {
+				t.Fatalf("removed = %v, want %d call(s)", tt.repo.removedIDs, tt.wantRemove)
+			}
+		})
+	}
+}
+
+func TestChatHandler_Leave(t *testing.T) {
+	const chatID = "11111111-1111-1111-1111-111111111111"
+	const callerID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+
+	tests := []struct {
+		name       string
+		repo       *stubChatRepo
+		wantStatus int
+		wantError  string
+		wantRemove int
+	}{
+		{
+			name:       "plain member leaves",
+			repo:       &stubChatRepo{chatsByUserID: memberChats(chatID, callerID)},
+			wantStatus: http.StatusNoContent,
+			wantRemove: 1,
+		},
+		{
+			name:       "non-member forbidden",
+			repo:       &stubChatRepo{},
+			wantStatus: http.StatusForbidden,
+			wantError:  service.ErrChatAccessDenied.Error(),
+		},
+		{
+			name:       "last admin with others",
+			repo:       &stubChatRepo{chatsByUserID: memberChats(chatID, callerID), admins: map[string]bool{callerID: true}, removeErr: repository.ErrLastChatAdmin},
+			wantStatus: http.StatusBadRequest,
+			wantError:  "you are the last admin of this chat; promote another member to admin before leaving",
+		},
+		{
+			name:       "last member",
+			repo:       &stubChatRepo{chatsByUserID: memberChats(chatID, callerID), soleMember: true},
+			wantStatus: http.StatusBadRequest,
+			wantError:  service.ErrChatLastMember.Error(),
+		},
+		{
+			name:       "repository failure",
+			repo:       &stubChatRepo{chatsByUserID: memberChats(chatID, callerID), removeErr: errors.New("boom")},
+			wantStatus: http.StatusInternalServerError,
+			wantError:  "boom",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := membersTestRequest(http.MethodDelete, "/api/v1/chat/x/y/members/me")
+			rec := httptest.NewRecorder()
+			membersTestHandler(tt.repo).Leave(rec, req)
 
 			if rec.Code != tt.wantStatus {
 				t.Fatalf("status = %d, want %d (%s)", rec.Code, tt.wantStatus, rec.Body.String())

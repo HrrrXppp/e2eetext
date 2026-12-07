@@ -12,6 +12,7 @@ vi.mock("@/lib/chats", async (importOriginal) => {
     ...actual,
     fetchChats: vi.fn(),
     getChatMembers: vi.fn(),
+    leaveChat: vi.fn(),
   };
 });
 
@@ -37,7 +38,7 @@ vi.mock("@/hooks/useChatSocket", () => ({
 
 import { useAuth } from "@/hooks/useAuth";
 import { useChatSocket } from "@/hooks/useChatSocket";
-import { fetchChats, getChatMembers } from "@/lib/chats";
+import { fetchChats, getChatMembers, leaveChat } from "@/lib/chats";
 import { createMessage, fetchMessages } from "@/lib/messages";
 import { notifyNewMessage } from "@/lib/notifications";
 import type { ChatRemovedEvent, ChatUnreadEvent } from "@/lib/ws";
@@ -162,6 +163,39 @@ describe("ChatsPage", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
     expect(screen.queryByRole("option", { name: /General/i })).not.toBeInTheDocument();
+    expect(screen.getByText("Select a chat to view messages.")).toBeInTheDocument();
+  });
+
+  it("drops the chat after leaving and tolerates the follow-up chat.removed event", async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: authUser,
+      providers: [],
+      loading: false,
+      signOut: vi.fn(),
+      setDisplayName: vi.fn(),
+      justCreatedIdentity: false,
+      acknowledgeIdentityBackup: vi.fn(),
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(fetchChats).mockResolvedValue([sampleChat]);
+    vi.mocked(fetchMessages).mockResolvedValue([]);
+    vi.mocked(getChatMembers).mockResolvedValue([]);
+    vi.mocked(leaveChat).mockResolvedValue(undefined);
+
+    render(<ChatsPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Chat settings for General" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Leave chat" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(leaveChat).toHaveBeenCalledWith(sampleChat.id);
+    expect(screen.queryByRole("option", { name: /General/i })).not.toBeInTheDocument();
+
+    act(() => {
+      onChatRemoved?.({ type: "chat.removed", chatId: sampleChat.id });
+    });
     expect(screen.getByText("Select a chat to view messages.")).toBeInTheDocument();
   });
 
