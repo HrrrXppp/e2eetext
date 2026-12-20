@@ -120,3 +120,61 @@ func TestGoldenPath_LeaveChatConcurrentAdmins(t *testing.T) {
 		t.Fatalf("members left = %d (err %v), want 1", members, err)
 	}
 }
+
+// A departure flags the chat so the next sender adds a key version wrapped only for the remaining members; adding
+// that version clears the flag, so a second send does not rotate again.
+func TestGoldenPath_LeaveChatRequiresKeyRotation(t *testing.T) {
+	h := newHarness(t)
+
+	alice := registerUser(t, h, "alice")
+	bob := registerUser(t, h, "bob")
+	carol := registerUser(t, h, "carol")
+
+	firstKey := randomUUID(t)
+	chat, err := createChat(h, alice, "Trio", []*user{alice, bob, carol}, firstKey)
+	if err != nil {
+		t.Fatalf("create chat: %v", err)
+	}
+	path := "/api/v1/chat/" + chat.ID + "/key-wraps"
+	type wrapsResponse struct {
+		Wraps []struct {
+			KeyID string `json:"keyId"`
+		} `json:"wraps"`
+		RotationRequired bool `json:"rotation_required"`
+	}
+	fetch := func(u *user) wrapsResponse {
+		t.Helper()
+		var out wrapsResponse
+		if resp := h.do(http.MethodGet, path, nil, u, &out); resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET key-wraps: status %d", resp.StatusCode)
+		}
+		return out
+	}
+
+	if fetch(alice).RotationRequired {
+		t.Fatal("rotation_required = true for a fresh chat")
+	}
+	if resp := h.do(http.MethodDelete, "/api/v1/chat/"+chat.ID+"/members/"+bob.ID, nil, bob, nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("bob leaves: status %d, want 204", resp.StatusCode)
+	}
+	if !fetch(alice).RotationRequired {
+		t.Fatal("rotation_required = false after a member left")
+	}
+
+	secondKey := randomUUID(t)
+	body := map[string]any{"key_id": secondKey, "wraps": []map[string]any{
+		{"user_id": alice.ID, "wrap": randomWrap(t, secondKey)},
+		{"user_id": carol.ID, "wrap": randomWrap(t, secondKey)},
+	}}
+	if resp := h.do(http.MethodPost, path, body, carol, nil); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST key-wraps after the departure: status %d, want 201", resp.StatusCode)
+	}
+	after := fetch(alice)
+	if after.RotationRequired || len(after.Wraps) != 2 || after.Wraps[1].KeyID != secondKey {
+		t.Fatalf("after rotation = %+v, want flag cleared and newest key %s", after, secondKey)
+	}
+	var bobWraps int
+	if err := h.db.QueryRow(`SELECT COUNT(*) FROM user_chat_key_wraps WHERE chat_id = $1 AND user_id = $2`, localIDOf(chat.ID), localIDOf(bob.ID)).Scan(&bobWraps); err != nil || bobWraps != 0 {
+		t.Fatalf("bob key wraps = %d (err %v), want 0", bobWraps, err)
+	}
+}

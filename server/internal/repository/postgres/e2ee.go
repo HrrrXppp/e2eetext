@@ -143,6 +143,15 @@ func (r *E2EERepository) ListKeyWrapsForUser(ctx context.Context, chatID, userID
 	return wraps, nil
 }
 
+func (r *E2EERepository) KeyRotationRequired(ctx context.Context, chatID string) (bool, error) {
+	var required bool
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT key_rotation_needed FROM chats WHERE id = $1`, chatID).Scan(&required); err != nil {
+		return false, fmt.Errorf("get chat key rotation flag: %w", err)
+	}
+	return required, nil
+}
+
 func (r *E2EERepository) AddKeyVersion(ctx context.Context, chatID, keyID, createdBy string, wraps map[string]json.RawMessage) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -161,6 +170,10 @@ func (r *E2EERepository) AddKeyVersion(ctx context.Context, chatID, keyID, creat
 	}
 
 	if err := insertKeyWraps(ctx, tx, chatID, keyID, wraps); err != nil {
+		return err
+	}
+
+	if err := clearKeyRotation(ctx, tx, chatID); err != nil {
 		return err
 	}
 
@@ -207,6 +220,10 @@ func (r *E2EERepository) AddMembersWithKeyVersion(ctx context.Context, chatID st
 		return err
 	}
 
+	if err := clearKeyRotation(ctx, tx, chatID); err != nil {
+		return err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit add members tx: %w", err)
 	}
@@ -225,6 +242,15 @@ func insertKeyWraps(ctx context.Context, tx *sql.Tx, chatID, keyID string, wraps
 		SELECT $1::uuid, $2::uuid, w.key::uuid, w.value
 		FROM jsonb_each($3::jsonb) AS w`, chatID, keyID, string(payload)); err != nil {
 		return fmt.Errorf("insert chat key wraps: %w", err)
+	}
+	return nil
+}
+
+// clearKeyRotation marks the chat's key as fresh again; a new key version is wrapped only for current members.
+func clearKeyRotation(ctx context.Context, tx *sql.Tx, chatID string) error {
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE chats SET key_rotation_needed = false WHERE id = $1`, chatID); err != nil {
+		return fmt.Errorf("clear chat key rotation flag: %w", err)
 	}
 	return nil
 }

@@ -37,6 +37,10 @@ type E2EERepository interface {
 	// in both cases nothing is stored.
 	AddMembersWithKeyVersion(ctx context.Context, chatID string, userIDs []string, keyID, createdBy string, wraps map[string]json.RawMessage) error
 
+	// KeyRotationRequired reports whether a member left or was removed since the chat's newest key version was
+	// added, so the next sender must add a new key version first.
+	KeyRotationRequired(ctx context.Context, chatID string) (bool, error)
+
 	// ListKeyWrapsForUser returns every wrap the user holds for the chat, oldest first (the last item is the newest key).
 	ListKeyWrapsForUser(ctx context.Context, chatID, userID string) ([]domain.UserChatKeyWrap, error)
 }
