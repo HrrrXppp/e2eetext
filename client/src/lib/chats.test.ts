@@ -285,14 +285,14 @@ describe("removeMember", () => {
 });
 
 describe("leaveChat", () => {
-  it("sends a DELETE to the members/me route", async () => {
+  it("sends a DELETE to the member route for the current user", async () => {
     localStorage.setItem("messenger_id_token", "token");
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(leaveChat(sampleChat.id)).resolves.toBeUndefined();
+    await expect(leaveChat(sampleChat.id, scopedUserId)).resolves.toBeUndefined();
 
-    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/chat/${sampleChat.id}/members/me`, {
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/chat/${sampleChat.id}/members/${scopedUserId}`, {
       method: "DELETE",
       headers: { Authorization: "Bearer token" },
     });
@@ -305,21 +305,21 @@ describe("leaveChat", () => {
       vi.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ error: "you are the last admin" }) }),
     );
 
-    await expect(leaveChat(sampleChat.id)).rejects.toThrow("you are the last admin");
+    await expect(leaveChat(sampleChat.id, scopedUserId)).rejects.toThrow("you are the last admin");
   });
 
   it("throws when access is denied", async () => {
     localStorage.setItem("messenger_id_token", "token");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 403 }));
 
-    await expect(leaveChat(sampleChat.id)).rejects.toThrow("chat access denied");
+    await expect(leaveChat(sampleChat.id, scopedUserId)).rejects.toThrow("chat access denied");
   });
 
   it("throws on other failures", async () => {
     localStorage.setItem("messenger_id_token", "token");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
 
-    await expect(leaveChat(sampleChat.id)).rejects.toThrow("failed to leave chat");
+    await expect(leaveChat(sampleChat.id, scopedUserId)).rejects.toThrow("failed to leave chat");
   });
 });
 

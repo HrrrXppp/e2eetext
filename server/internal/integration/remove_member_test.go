@@ -74,7 +74,7 @@ func TestGoldenPath_RemoveMember(t *testing.T) {
 		t.Fatalf("DELETE member as non-admin bob: status %d, want 403", resp.StatusCode)
 	}
 	if resp := h.do(http.MethodDelete, removePath(alice), nil, alice, nil); resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("DELETE self as admin: status %d, want 400", resp.StatusCode)
+		t.Fatalf("DELETE self as sole admin: status %d, want 400", resp.StatusCode)
 	}
 	if resp := h.do(http.MethodDelete, removePath(dave), nil, alice, nil); resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("DELETE non-member dave: status %d, want 403", resp.StatusCode)

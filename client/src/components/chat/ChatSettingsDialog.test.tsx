@@ -137,7 +137,7 @@ describe("ChatSettingsDialog", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Leave chat" }));
 
     await waitFor(() => {
-      expect(leaveChat).toHaveBeenCalledWith("node/chat-1");
+      expect(leaveChat).toHaveBeenCalledWith("node/chat-1", "node/bob");
     });
     expect(onLeft).toHaveBeenCalledWith("node/chat-1");
   });
@@ -156,7 +156,7 @@ describe("ChatSettingsDialog", () => {
   it("surfaces the last-admin error and keeps the members list open", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     leaveChat.mockRejectedValue(
-      new Error("you are the last admin of this chat; promote another member to admin before leaving"),
+      new Error("cannot remove the last chat admin; promote another member to admin first"),
     );
     const onLeft = vi.fn();
     render(<ChatSettingsDialog chat={chat} currentUserId="node/alice" onClose={vi.fn()} onLeft={onLeft} />);
@@ -164,7 +164,7 @@ describe("ChatSettingsDialog", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Leave chat" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Could not leave chat: you are the last admin of this chat; promote another member to admin before leaving.",
+      "Could not leave chat: cannot remove the last chat admin; promote another member to admin first.",
     );
     expect(onLeft).not.toHaveBeenCalled();
     expect(screen.getByText("Bob")).toBeInTheDocument();

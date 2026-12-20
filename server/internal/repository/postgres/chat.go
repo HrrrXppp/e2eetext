@@ -172,18 +172,39 @@ func (r *ChatRepository) RemoveMember(ctx context.Context, chatID, userID string
 	}
 	defer tx.Rollback()
 
-	result, err := tx.ExecContext(ctx, `
-		DELETE FROM user_chats
-		WHERE chat_id = $1 AND user_id = $2`, chatID, userID)
+	// Lock every membership row of the chat so concurrent removals run one after another; under read committed
+	// the later one then sees the earlier one's deletes when it checks for a remaining member or admin.
+	rows, err := tx.QueryContext(ctx, `
+		SELECT user_id FROM user_chats WHERE chat_id = $1 ORDER BY user_id FOR UPDATE`, chatID)
 	if err != nil {
-		return fmt.Errorf("delete user_chat: %w", err)
+		return fmt.Errorf("lock chat members: %w", err)
 	}
-	removed, err := result.RowsAffected()
+	memberCount, found := 0, false
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return fmt.Errorf("scan locked chat member: %w", err)
+		}
+		memberCount++
+		found = found || id == userID
+	}
+	err = rows.Err()
+	rows.Close()
 	if err != nil {
-		return fmt.Errorf("user_chat rows affected: %w", err)
+		return fmt.Errorf("iterate locked chat members: %w", err)
 	}
-	if removed == 0 {
+	if !found {
 		return repository.ErrChatMemberNotFound
+	}
+	if memberCount == 1 {
+		return repository.ErrLastChatMember
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM user_chats
+		WHERE chat_id = $1 AND user_id = $2`, chatID, userID); err != nil {
+		return fmt.Errorf("delete user_chat: %w", err)
 	}
 
 	for _, stmt := range []struct{ name, query string }{
@@ -210,16 +231,6 @@ func (r *ChatRepository) RemoveMember(ctx context.Context, chatID, userID string
 	}
 
 	return nil
-}
-
-func (r *ChatRepository) MemberCount(ctx context.Context, chatID string) (int, error) {
-	var count int
-	if err := r.db.QueryRowContext(ctx, `
-		SELECT COUNT(*)::int FROM user_chats WHERE chat_id = $1`, chatID).Scan(&count); err != nil {
-		return 0, fmt.Errorf("count chat members: %w", err)
-	}
-
-	return count, nil
 }
 
 func (r *ChatRepository) UnreadCountsForChat(ctx context.Context, chatID string) ([]repository.ChatUnreadCount, error) {

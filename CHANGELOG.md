@@ -15,7 +15,7 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 #### Server
 
-- `DELETE /api/v1/chat/{nodeId}/{localId}/members/me` lets any member leave a chat. The last admin cannot leave while other members remain, and the last remaining member cannot leave; both get `400`. The leaver's own connections receive `chat.removed` (#14).
+- `DELETE /api/v1/chat/{nodeId}/{localId}/members/{userNodeId}/{userLocalId}` now also lets any member leave a chat by removing themselves (previously self-removal was a `400`). The last admin cannot leave while other members remain, and the last remaining member cannot leave; both get `400`. Removals lock the chat's membership rows, so two simultaneous leaves cannot empty the chat. The leaver's own connections receive `chat.removed` (#14).
 
 #### Client
 

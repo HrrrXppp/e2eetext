@@ -382,9 +382,19 @@ func TestChatRepository_ListMembers(t *testing.T) {
 	}
 }
 
-func expectRemoveMemberDeletes(mock sqlmock.Sqlmock, removed int64) {
+// expectRemoveMemberLock expects the transaction start and the membership lock query returning the given user IDs.
+func expectRemoveMemberLock(mock sqlmock.Sqlmock, memberIDs ...string) {
 	mock.ExpectBegin()
-	mock.ExpectExec(`DELETE FROM user_chats`).WithArgs("chat", "user").WillReturnResult(sqlmock.NewResult(0, removed))
+	rows := sqlmock.NewRows([]string{"user_id"})
+	for _, id := range memberIDs {
+		rows.AddRow(id)
+	}
+	mock.ExpectQuery(`SELECT user_id FROM user_chats WHERE chat_id = \$1 ORDER BY user_id FOR UPDATE`).WithArgs("chat").WillReturnRows(rows)
+}
+
+func expectRemoveMemberDeletes(mock sqlmock.Sqlmock) {
+	expectRemoveMemberLock(mock, "other", "user")
+	mock.ExpectExec(`DELETE FROM user_chats`).WithArgs("chat", "user").WillReturnResult(sqlmock.NewResult(0, 1))
 }
 
 func TestChatRepository_RemoveMember(t *testing.T) {
@@ -394,7 +404,7 @@ func TestChatRepository_RemoveMember(t *testing.T) {
 	}
 	defer db.Close()
 
-	expectRemoveMemberDeletes(mock, 1)
+	expectRemoveMemberDeletes(mock)
 	mock.ExpectExec(`DELETE FROM unread_messages`).WithArgs("chat", "user").WillReturnResult(sqlmock.NewResult(0, 2))
 	mock.ExpectExec(`DELETE FROM user_chat_key_wraps`).WithArgs("chat", "user").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(`DELETE FROM chat_admins`).WithArgs("chat", "user").WillReturnResult(sqlmock.NewResult(0, 0))
@@ -417,7 +427,7 @@ func TestChatRepository_RemoveMember_NotAMember(t *testing.T) {
 	}
 	defer db.Close()
 
-	expectRemoveMemberDeletes(mock, 0)
+	expectRemoveMemberLock(mock, "other")
 	mock.ExpectRollback()
 
 	err = NewChatRepository(db).RemoveMember(context.Background(), "chat", "user")
@@ -436,7 +446,7 @@ func TestChatRepository_RemoveMember_LastAdminRollsBack(t *testing.T) {
 	}
 	defer db.Close()
 
-	expectRemoveMemberDeletes(mock, 1)
+	expectRemoveMemberDeletes(mock)
 	mock.ExpectExec(`DELETE FROM unread_messages`).WithArgs("chat", "user").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(`DELETE FROM user_chat_key_wraps`).WithArgs("chat", "user").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(`DELETE FROM chat_admins`).WithArgs("chat", "user").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -452,19 +462,19 @@ func TestChatRepository_RemoveMember_LastAdminRollsBack(t *testing.T) {
 	}
 }
 
-func TestChatRepository_MemberCount(t *testing.T) {
+func TestChatRepository_RemoveMember_LastMemberRollsBack(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("create sqlmock: %v", err)
 	}
 	defer db.Close()
 
-	mock.ExpectQuery(`SELECT COUNT\(\*\)::int FROM user_chats WHERE chat_id = \$1`).WithArgs("chat").
-		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
+	expectRemoveMemberLock(mock, "user")
+	mock.ExpectRollback()
 
-	count, err := NewChatRepository(db).MemberCount(context.Background(), "chat")
-	if err != nil || count != 3 {
-		t.Fatalf("MemberCount() = %d, %v, want 3, nil", count, err)
+	err = NewChatRepository(db).RemoveMember(context.Background(), "chat", "user")
+	if !errors.Is(err, repository.ErrLastChatMember) {
+		t.Fatalf("RemoveMember() error = %v, want ErrLastChatMember", err)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("sql expectations: %v", err)

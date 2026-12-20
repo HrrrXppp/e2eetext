@@ -117,11 +117,12 @@ export async function removeMember(chatId: string, userId: string): Promise<void
 }
 
 /**
- * Leaves a chat as the current user. A 400 means the server refused (last admin with other members, or last
- * member); its message is passed through so the UI can tell the user what to do.
+ * Leaves a chat by removing the current user through the member-removal route (any member may remove themselves).
+ * A 400 means the server refused (last admin with other members, or last member); its message is passed through
+ * so the UI can tell the user what to do.
  */
-export async function leaveChat(chatId: string): Promise<void> {
-  const response = await fetch(`${API_V1}/chat/${chatId}/members/me`, {
+export async function leaveChat(chatId: string, currentUserId: string): Promise<void> {
+  const response = await fetch(`${API_V1}/chat/${chatId}/members/${currentUserId}`, {
     method: "DELETE",
     headers: authHeaders(),
   });

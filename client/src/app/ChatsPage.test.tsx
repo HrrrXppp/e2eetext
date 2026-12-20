@@ -190,7 +190,7 @@ describe("ChatsPage", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
-    expect(leaveChat).toHaveBeenCalledWith(sampleChat.id);
+    expect(leaveChat).toHaveBeenCalledWith(sampleChat.id, authUser.id);
     expect(screen.queryByRole("option", { name: /General/i })).not.toBeInTheDocument();
 
     act(() => {
