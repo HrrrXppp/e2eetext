@@ -16,20 +16,20 @@ import (
 type MessageHandler struct {
 	service  *service.MessageService
 	chatRepo repository.ChatRepository
-	hub      *ws.Hub
+	events   ws.EventPublisher
 	node     node.Registry
 }
 
 func NewMessageHandler(
 	messageService *service.MessageService,
 	chatRepo repository.ChatRepository,
-	hub *ws.Hub,
+	events ws.EventPublisher,
 	nodeRegistry node.Registry,
 ) *MessageHandler {
 	return &MessageHandler{
 		service:  messageService,
 		chatRepo: chatRepo,
-		hub:      hub,
+		events:   events,
 		node:     nodeRegistry,
 	}
 }
@@ -174,7 +174,7 @@ func (h *MessageHandler) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *MessageHandler) notifyChatUnread(ctx context.Context, chatID string) {
-	if h.hub == nil {
+	if h.events == nil {
 		return
 	}
 
@@ -198,7 +198,7 @@ func (h *MessageHandler) notifyChatUnread(ctx context.Context, chatID string) {
 			}
 		}
 
-		h.hub.NotifyChatUnread(member.UserID, ws.ChatUnreadEvent{
+		h.events.NotifyChatUnread(member.UserID, ws.ChatUnreadEvent{
 			Type:  ws.EventTypeChatUnread,
 			Chats: items,
 		})
