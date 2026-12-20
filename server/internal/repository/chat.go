@@ -12,7 +12,9 @@ var (
 	// ErrChatMemberNotFound is returned by RemoveMember when the user is not a member of the chat.
 	ErrChatMemberNotFound = errors.New("chat member not found")
 	// ErrLastChatAdmin is returned by RemoveMember when the removal would leave the chat without an admin.
-	ErrLastChatAdmin = errors.New("cannot remove the last chat admin")
+	ErrLastChatAdmin = errors.New("cannot remove the last chat admin; promote another member to admin first")
+	// ErrLastChatMember is returned by RemoveMember when the user is the only member left in the chat.
+	ErrLastChatMember = errors.New("cannot remove the last member of a chat")
 )
 
 type ChatFilter struct {
@@ -36,10 +38,8 @@ type ChatRepository interface {
 	UserBelongsToChat(ctx context.Context, chatID, userID string) (bool, error)
 	IsAdmin(ctx context.Context, chatID, userID string) (bool, error)
 	ListMembers(ctx context.Context, chatID string) ([]domain.ChatMember, error)
-	// RemoveMember deletes the user's membership, unread state, key wraps and admin row for the chat in one transaction.
+	// RemoveMember deletes the user's membership, unread state, key wraps and admin row for the chat in one transaction. The chat's membership rows are locked first, so concurrent removals are serialized and the last-member and last-admin checks cannot both pass for two simultaneous leaves.
 	RemoveMember(ctx context.Context, chatID, userID string) error
-	// MemberCount returns how many users are members of the chat.
-	MemberCount(ctx context.Context, chatID string) (int, error)
 	UnreadCountsForChat(ctx context.Context, chatID string) ([]ChatUnreadCount, error)
 	ListUnreadChatsForUser(ctx context.Context, userID string) ([]UserChatUnread, error)
 }

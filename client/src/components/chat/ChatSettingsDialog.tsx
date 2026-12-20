@@ -103,13 +103,13 @@ export function ChatSettingsDialog({ chat, currentUserId, onClose, onLeft }: Cha
     setLeaving(true);
     setError(null);
     try {
-      await leaveChat(chat.id);
+      await leaveChat(chat.id, currentUserId);
       onLeft(chat.id);
     } catch (err) {
       setError(leaveErrorMessage(err));
       setLeaving(false);
     }
-  }, [chat.id, onLeft]);
+  }, [chat.id, currentUserId, onLeft]);
 
   const handleSelect = useCallback((user: User) => {
     setPending((current) => (current.some((item) => item.id === user.id) ? current : [...current, user]));
@@ -267,7 +267,8 @@ export function ChatSettingsDialog({ chat, currentUserId, onClose, onLeft }: Cha
 
 function leaveErrorMessage(err: unknown): string {
   const message = err instanceof Error ? err.message : "";
-  if (message.startsWith("you are the last ")) {
+  // leaveChat passes the server's refusal text (last admin / last member) through; other errors are generic.
+  if (message && message !== "failed to leave chat" && message !== "chat access denied") {
     return `Could not leave chat: ${message}.`;
   }
   return "Could not leave chat. Try again.";
