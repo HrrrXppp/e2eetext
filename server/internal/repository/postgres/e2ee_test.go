@@ -24,6 +24,8 @@ func TestE2EERepository_AddMembersWithKeyVersion(t *testing.T) {
 
 		mock.ExpectBegin()
 		mock.ExpectExec(`INSERT INTO user_chats`).WithArgs("chat", `["u1","u2"]`).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectQuery(`SELECT user_id FROM user_chats WHERE chat_id = \$1 ORDER BY user_id FOR UPDATE`).WithArgs("chat").
+			WillReturnRows(sqlmock.NewRows([]string{"user_id"}).AddRow("u1").AddRow("u2"))
 		mock.ExpectExec(`INSERT INTO chat_key_versions`).WithArgs("key", "chat", "admin").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(`INSERT INTO user_chat_key_wraps`).WillReturnResult(sqlmock.NewResult(0, 2))
 		mock.ExpectExec(`UPDATE chats SET key_rotation_needed = false`).WithArgs("chat").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -66,6 +68,8 @@ func TestE2EERepository_AddMembersWithKeyVersion(t *testing.T) {
 
 		mock.ExpectBegin()
 		mock.ExpectExec(`INSERT INTO user_chats`).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectQuery(`SELECT user_id FROM user_chats WHERE chat_id = \$1 ORDER BY user_id FOR UPDATE`).WithArgs("chat").
+			WillReturnRows(sqlmock.NewRows([]string{"user_id"}).AddRow("u1").AddRow("u2"))
 		mock.ExpectExec(`INSERT INTO chat_key_versions`).WillReturnError(&pgconn.PgError{Code: "23505"})
 		mock.ExpectRollback()
 
@@ -87,6 +91,8 @@ func TestE2EERepository_AddKeyVersionClearsRotationFlag(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectBegin()
+	mock.ExpectQuery(`SELECT user_id FROM user_chats WHERE chat_id = \$1 ORDER BY user_id FOR UPDATE`).WithArgs("chat").
+		WillReturnRows(sqlmock.NewRows([]string{"user_id"}).AddRow("admin"))
 	mock.ExpectExec(`INSERT INTO chat_key_versions`).WithArgs("key", "chat", "admin").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(`INSERT INTO user_chat_key_wraps`).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(`UPDATE chats SET key_rotation_needed = false`).WithArgs("chat").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -98,6 +104,39 @@ func TestE2EERepository_AddKeyVersionClearsRotationFlag(t *testing.T) {
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("sql expectations: %v", err)
+	}
+}
+
+func TestE2EERepository_AddKeyVersionRejectsChangedMembers(t *testing.T) {
+	cases := map[string][]string{
+		"a member without a wrap":      {"admin", "other"},
+		"a wrap for a departed member": {},
+	}
+	for name, members := range cases {
+		t.Run(name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			if err != nil {
+				t.Fatalf("create sqlmock: %v", err)
+			}
+			defer db.Close()
+
+			rows := sqlmock.NewRows([]string{"user_id"})
+			for _, m := range members {
+				rows.AddRow(m)
+			}
+			mock.ExpectBegin()
+			mock.ExpectQuery(`FOR UPDATE`).WithArgs("chat").WillReturnRows(rows)
+			mock.ExpectRollback()
+
+			wraps := map[string]json.RawMessage{"admin": json.RawMessage(`{"v":1}`)}
+			err = NewE2EERepository(db).AddKeyVersion(context.Background(), "chat", "key", "admin", wraps)
+			if !errors.Is(err, repository.ErrMemberSetChanged) {
+				t.Fatalf("error = %v, want ErrMemberSetChanged", err)
+			}
+			if err := mock.ExpectationsWereMet(); err != nil {
+				t.Fatalf("sql expectations: %v", err)
+			}
+		})
 	}
 }
 

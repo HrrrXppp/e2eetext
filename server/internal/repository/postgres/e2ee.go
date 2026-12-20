@@ -159,6 +159,10 @@ func (r *E2EERepository) AddKeyVersion(ctx context.Context, chatID, keyID, creat
 	}
 	defer tx.Rollback()
 
+	if err := lockMembersMatchWraps(ctx, tx, chatID, wraps); err != nil {
+		return err
+	}
+
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO chat_key_versions (id, chat_id, created_by)
 		VALUES ($1, $2, $3)`, keyID, chatID, createdBy); err != nil {
@@ -206,6 +210,10 @@ func (r *E2EERepository) AddMembersWithKeyVersion(ctx context.Context, chatID st
 		return fmt.Errorf("insert user_chats: %w", err)
 	}
 
+	if err := lockMembersMatchWraps(ctx, tx, chatID, wraps); err != nil {
+		return err
+	}
+
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO chat_key_versions (id, chat_id, created_by)
 		VALUES ($1, $2, $3)`, keyID, chatID, createdBy); err != nil {
@@ -226,6 +234,38 @@ func (r *E2EERepository) AddMembersWithKeyVersion(ctx context.Context, chatID st
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit add members tx: %w", err)
+	}
+	return nil
+}
+
+// lockMembersMatchWraps locks every membership row of the chat (the same lock RemoveMember takes, ordered by user id)
+// and checks that wraps holds exactly one entry per member that is still in the chat. Without the lock a member who
+// leaves while a key version is being added would keep a stored wrap for it, and the rotation flag set by the leave
+// would be cleared. It returns repository.ErrMemberSetChanged when the member list changed since the wraps were built.
+func lockMembersMatchWraps(ctx context.Context, tx *sql.Tx, chatID string, wraps map[string]json.RawMessage) error {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT user_id FROM user_chats WHERE chat_id = $1 ORDER BY user_id FOR UPDATE`, chatID)
+	if err != nil {
+		return fmt.Errorf("lock chat members: %w", err)
+	}
+	defer rows.Close()
+
+	members := 0
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return fmt.Errorf("scan locked chat member: %w", err)
+		}
+		if _, ok := wraps[id]; !ok {
+			return repository.ErrMemberSetChanged
+		}
+		members++
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate locked chat members: %w", err)
+	}
+	if members != len(wraps) {
+		return repository.ErrMemberSetChanged
 	}
 	return nil
 }

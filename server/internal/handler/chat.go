@@ -247,7 +247,7 @@ func (h *ChatHandler) AddMembers(w http.ResponseWriter, r *http.Request) {
 			h.writeUserListError(w, http.StatusConflict, err, already.UserIDs)
 		case errors.Is(err, service.ErrAlreadyMember):
 			writeError(w, http.StatusConflict, err)
-		case errors.Is(err, service.ErrKeyVersionExists):
+		case errors.Is(err, service.ErrKeyVersionExists), errors.Is(err, service.ErrMemberSetChanged):
 			writeError(w, http.StatusConflict, err)
 		case errors.As(err, &missing):
 			h.writeUserListError(w, http.StatusBadRequest, err, missing.UserIDs)

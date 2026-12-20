@@ -16,7 +16,7 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 #### Server
 
 - `DELETE /api/v1/chat/{nodeId}/{localId}/members/{userNodeId}/{userLocalId}` now also lets any member leave a chat by removing themselves (previously self-removal was a `400`). The last admin cannot leave while other members remain, and the last remaining member cannot leave; both get `400`. Removals lock the chat's membership rows, so two simultaneous leaves cannot empty the chat. The leaver's own connections receive `chat.removed` (#14).
-- Key rotation after a member leaves or is removed. Removing a member flags the chat (`chats.key_rotation_needed`, migration 000010), `GET /api/v1/chat/{nodeId}/{localId}/key-wraps` returns `rotation_required`, and adding a key version (or members) clears it (#14).
+- Key rotation after a member leaves or is removed. Removing a member flags the chat (`chats.key_rotation_needed`, migration 000010), `GET /api/v1/chat/{nodeId}/{localId}/key-wraps` returns `rotation_required`, and adding a key version (or members) clears it. Adding a key version or members locks the chat's membership rows and rejects wraps that no longer match the members (`409`), so a member who leaves mid-rotation cannot keep a wrap (#14).
 
 #### Client
 

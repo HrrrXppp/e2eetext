@@ -14,6 +14,10 @@ var ErrKeyVersionExists = errors.New("chat key version already exists")
 // ErrAlreadyMember is returned by AddMembersWithKeyVersion when one of the users already belongs to the chat.
 var ErrAlreadyMember = errors.New("user is already a chat member")
 
+// ErrMemberSetChanged is returned by AddKeyVersion and AddMembersWithKeyVersion when the chat's members changed
+// (someone left or was removed) after the wraps were built, so the wraps no longer match the current members.
+var ErrMemberSetChanged = errors.New("chat members changed, retry")
+
 type E2EERepository interface {
 	UpsertIdentityKey(ctx context.Context, userID, deviceID string, publicKey json.RawMessage) error
 	GetIdentityKey(ctx context.Context, userID string) (domain.UserIdentityKey, error)
