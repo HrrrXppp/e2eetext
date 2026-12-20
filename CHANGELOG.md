@@ -11,6 +11,8 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 ## [NEXT RELEASE]
 
+## [0.5.12](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-20
+
 ### Added
 
 #### Server
@@ -22,6 +24,10 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 - A **Leave chat** button in Chat Settings, with a confirm prompt and the server's refusal message when leaving is not allowed (#14).
 - The next send after a member left or was removed adds a new chat key version wrapped only for the remaining members, so the departed member cannot read new messages. A failed upload blocks the send (#14).
+
+#### Tooling & deployment
+
+- Dig and prod deployed version pins are `v0.5.12`
 
 ## [0.5.11](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-06
 
