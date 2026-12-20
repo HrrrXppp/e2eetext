@@ -16,17 +16,17 @@ import (
 type ChatHandler struct {
 	service     *service.ChatService
 	e2eeService *service.E2EEService
-	hub         *ws.Hub
+	events      ws.EventPublisher
 	node        node.Registry
 }
 
 func NewChatHandler(
 	chatService *service.ChatService,
 	e2eeService *service.E2EEService,
-	hub *ws.Hub,
+	events ws.EventPublisher,
 	nodeRegistry node.Registry,
 ) *ChatHandler {
-	return &ChatHandler{service: chatService, e2eeService: e2eeService, hub: hub, node: nodeRegistry}
+	return &ChatHandler{service: chatService, e2eeService: e2eeService, events: events, node: nodeRegistry}
 }
 
 func (h *ChatHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -320,8 +320,8 @@ func (h *ChatHandler) RemoveMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
-	if h.hub != nil {
-		h.hub.NotifyChatRemoved(userID, ws.ChatRemovedEvent{
+	if h.events != nil {
+		h.events.NotifyChatRemoved(userID, ws.ChatRemovedEvent{
 			Type:   ws.EventTypeChatRemoved,
 			ChatID: h.node.ScopeID(chatID),
 		})
@@ -329,7 +329,7 @@ func (h *ChatHandler) RemoveMember(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ChatHandler) notifyChatAdded(userIDs []string, chatID string) {
-	if h.hub == nil {
+	if h.events == nil {
 		return
 	}
 
@@ -339,7 +339,7 @@ func (h *ChatHandler) notifyChatAdded(userIDs []string, chatID string) {
 	}
 
 	for _, userID := range userIDs {
-		h.hub.NotifyChatAdded(userID, event)
+		h.events.NotifyChatAdded(userID, event)
 	}
 }
 
