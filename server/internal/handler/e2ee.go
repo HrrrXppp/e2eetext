@@ -170,7 +170,7 @@ func (h *E2EEHandler) AddKeyVersion(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, service.ErrE2EEAccessDenied):
 			writeError(w, http.StatusForbidden, err)
-		case errors.Is(err, service.ErrKeyVersionExists):
+		case errors.Is(err, service.ErrKeyVersionExists), errors.Is(err, service.ErrMemberSetChanged):
 			writeError(w, http.StatusConflict, err)
 		case strings.Contains(err.Error(), "is required"),
 			strings.Contains(err.Error(), "wraps must include"),

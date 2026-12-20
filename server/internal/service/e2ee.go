@@ -19,6 +19,9 @@ var ErrE2EEAccessDenied = errors.New("e2ee access denied")
 // ErrKeyVersionExists is returned when a new chat key version reuses an existing key id.
 var ErrKeyVersionExists = repository.ErrKeyVersionExists
 
+// ErrMemberSetChanged is returned when the chat's members changed while a new key version was being added.
+var ErrMemberSetChanged = repository.ErrMemberSetChanged
+
 // ErrAlreadyMember is returned when a user added to a chat is already a member.
 var ErrAlreadyMember = repository.ErrAlreadyMember
 
