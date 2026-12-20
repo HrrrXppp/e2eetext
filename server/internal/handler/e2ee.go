@@ -99,7 +99,7 @@ func (h *E2EEHandler) ListKeyWraps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	wraps, err := h.service.ListKeyWraps(r.Context(), chatID, tokenUser)
+	wraps, rotationRequired, err := h.service.ListKeyWraps(r.Context(), chatID, tokenUser)
 	if err != nil {
 		if errors.Is(err, service.ErrE2EEAccessDenied) {
 			writeError(w, http.StatusForbidden, err)
@@ -128,7 +128,7 @@ func (h *E2EEHandler) ListKeyWraps(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{"wraps": items})
+	writeJSON(w, http.StatusOK, map[string]any{"wraps": items, "rotation_required": rotationRequired})
 }
 
 type addKeyVersionRequest struct {

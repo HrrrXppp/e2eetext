@@ -30,6 +30,7 @@ vi.mock("@/lib/e2ee/crypto", async (importOriginal) => ({
 import { ChatKeyUnavailableError, encryptOutgoingMessage, ensureChatKey, prepareAddMembers } from "@/lib/e2ee/session";
 
 const wrap = (keyId: string) => ({ keyId, wrap: { keyId } });
+const fetched = (...keyIds: string[]) => ({ wraps: keyIds.map(wrap), rotationRequired: false });
 
 describe("ensureChatKey", () => {
   beforeEach(() => {
@@ -41,7 +42,7 @@ describe("ensureChatKey", () => {
   });
 
   it("fetches key wraps once for concurrent calls with a cold cache", async () => {
-    storage.fetchChatKeyWraps.mockResolvedValue([wrap("k1")]);
+    storage.fetchChatKeyWraps.mockResolvedValue(fetched("k1"));
     const results = await Promise.all(
       Array.from({ length: 10 }, () => ensureChatKey("u", "c", "k1")),
     );
@@ -50,14 +51,14 @@ describe("ensureChatKey", () => {
   });
 
   it("fetches once for distinct key ids in the same chat", async () => {
-    storage.fetchChatKeyWraps.mockResolvedValue([wrap("k1"), wrap("k2")]);
+    storage.fetchChatKeyWraps.mockResolvedValue(fetched("k1", "k2"));
     const [a, b] = await Promise.all([ensureChatKey("u", "c", "k1"), ensureChatKey("u", "c", "k2")]);
     expect(storage.fetchChatKeyWraps).toHaveBeenCalledTimes(1);
     expect([a.keyId, b.keyId]).toEqual(["k1", "k2"]);
   });
 
   it("retries after a failed fetch", async () => {
-    storage.fetchChatKeyWraps.mockRejectedValueOnce(new Error("boom")).mockResolvedValue([wrap("k1")]);
+    storage.fetchChatKeyWraps.mockRejectedValueOnce(new Error("boom")).mockResolvedValue(fetched("k1"));
     await expect(ensureChatKey("u", "c", "k1")).rejects.toThrow("boom");
     await expect(ensureChatKey("u", "c", "k1")).resolves.toMatchObject({ keyId: "k1" });
     expect(storage.fetchChatKeyWraps).toHaveBeenCalledTimes(2);
@@ -83,27 +84,27 @@ describe("key versions", () => {
   });
 
   it("decrypts with exactly the version named by the message", async () => {
-    storage.fetchChatKeyWraps.mockResolvedValue([wrap("old"), wrap("new")]);
+    storage.fetchChatKeyWraps.mockResolvedValue(fetched("old", "new"));
     await expect(ensureChatKey("u", "c", "old")).resolves.toMatchObject({ keyId: "old" });
     expect(crypto.unwrapChatKey).toHaveBeenCalledWith(expect.objectContaining({ wrap: { keyId: "old" } }));
   });
 
   it("refetches wraps for an unknown key id and finds the new version", async () => {
     storage.fetchChatKeyWraps
-      .mockResolvedValueOnce([wrap("old")])
-      .mockResolvedValueOnce([wrap("old"), wrap("new")]);
+      .mockResolvedValueOnce(fetched("old"))
+      .mockResolvedValueOnce(fetched("old", "new"));
     await expect(ensureChatKey("u", "c", "new")).resolves.toMatchObject({ keyId: "new" });
     expect(storage.fetchChatKeyWraps).toHaveBeenCalledTimes(2);
   });
 
   it("does not fall back to another version when the message version is missing", async () => {
-    storage.fetchChatKeyWraps.mockResolvedValue([wrap("old")]);
+    storage.fetchChatKeyWraps.mockResolvedValue(fetched("old"));
     await expect(ensureChatKey("u", "c", "missing")).rejects.toBeInstanceOf(ChatKeyUnavailableError);
     expect(crypto.unwrapChatKey).not.toHaveBeenCalled();
   });
 
   it("reports a wrap that the identity cannot open as unavailable", async () => {
-    storage.fetchChatKeyWraps.mockResolvedValue([wrap("old")]);
+    storage.fetchChatKeyWraps.mockResolvedValue(fetched("old"));
     crypto.unwrapChatKey.mockRejectedValue(new Error("bad tag"));
     await expect(ensureChatKey("u", "c", "old")).rejects.toBeInstanceOf(ChatKeyUnavailableError);
   });
@@ -115,7 +116,7 @@ describe("key versions", () => {
   });
 
   it("adds a new key version for every member and sends with it when the newest wrap cannot be opened", async () => {
-    storage.fetchChatKeyWraps.mockResolvedValue([wrap("old")]);
+    storage.fetchChatKeyWraps.mockResolvedValue(fetched("old"));
     crypto.unwrapChatKey.mockRejectedValue(new Error("bad tag"));
     chats.getChatMembers.mockResolvedValue([{ id: "u" }, { id: "bob" }]);
     storage.fetchIdentityPublicKey.mockResolvedValue({ publicKey: "bobs" });
@@ -134,8 +135,52 @@ describe("key versions", () => {
     expect(JSON.parse(serialized).keyId).toBe(keyId);
   });
 
+  it("adds a key version before sending when a member left, even though the newest wrap opens", async () => {
+    storage.fetchChatKeyWraps.mockResolvedValue({ wraps: [wrap("old")], rotationRequired: true });
+    chats.getChatMembers.mockResolvedValue([{ id: "u" }, { id: "bob" }]);
+    storage.fetchIdentityPublicKey.mockResolvedValue({ publicKey: "bobs" });
+
+    const serialized = await encryptOutgoingMessage({ plaintext: "hi", chatId: "c", senderUserId: "u" });
+
+    expect(crypto.unwrapChatKey).not.toHaveBeenCalled();
+    expect(storage.uploadChatKeyVersion).toHaveBeenCalledTimes(1);
+    const [, keyId, wraps] = storage.uploadChatKeyVersion.mock.calls[0];
+    expect(wraps.map((item: { userId: string }) => item.userId)).toEqual(["u", "bob"]);
+    expect(keyId).not.toBe("old");
+    expect(JSON.parse(serialized).keyId).toBe(keyId);
+  });
+
+  it("rotates once for concurrent sends after a departure", async () => {
+    storage.fetchChatKeyWraps.mockResolvedValue({ wraps: [wrap("old")], rotationRequired: true });
+    chats.getChatMembers.mockResolvedValue([{ id: "u" }, { id: "bob" }]);
+    storage.fetchIdentityPublicKey.mockResolvedValue({ publicKey: "bobs" });
+
+    await Promise.all([
+      encryptOutgoingMessage({ plaintext: "a", chatId: "c", senderUserId: "u" }),
+      encryptOutgoingMessage({ plaintext: "b", chatId: "c", senderUserId: "u" }),
+    ]);
+
+    expect(storage.uploadChatKeyVersion).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails the send and encrypts nothing when the rotation upload fails", async () => {
+    storage.fetchChatKeyWraps.mockResolvedValue({ wraps: [wrap("old")], rotationRequired: true });
+    chats.getChatMembers.mockResolvedValue([{ id: "u" }]);
+    storage.uploadChatKeyVersion.mockRejectedValue(new Error("upload failed"));
+
+    await expect(
+      encryptOutgoingMessage({ plaintext: "hi", chatId: "c", senderUserId: "u" }),
+    ).rejects.toThrow("upload failed");
+    expect(crypto.encryptMessage).not.toHaveBeenCalled();
+  });
+
+  it("still decrypts with the named version while rotation is required", async () => {
+    storage.fetchChatKeyWraps.mockResolvedValue({ wraps: [wrap("old")], rotationRequired: true });
+    await expect(ensureChatKey("u", "c", "old")).resolves.toMatchObject({ keyId: "old" });
+  });
+
   it("does not add a key version when the newest wrap opens", async () => {
-    storage.fetchChatKeyWraps.mockResolvedValue([wrap("old"), wrap("new")]);
+    storage.fetchChatKeyWraps.mockResolvedValue(fetched("old", "new"));
     const serialized = await encryptOutgoingMessage({ plaintext: "hi", chatId: "c", senderUserId: "u" });
     expect(storage.uploadChatKeyVersion).not.toHaveBeenCalled();
     expect(JSON.parse(serialized).keyId).toBe("new");

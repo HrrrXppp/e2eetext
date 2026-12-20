@@ -108,7 +108,13 @@ export async function fetchIdentityPublicKey(userId: string): Promise<IdentityPu
   return parseIdentityPublicKey(data.publicKey);
 }
 
-export async function fetchChatKeyWraps(chatId: string): Promise<ChatKeyWrapResponse[]> {
+export type ChatKeyWraps = {
+  wraps: ChatKeyWrapResponse[];
+  // True while a member left or was removed and no newer key version exists, so the next sender must add one.
+  rotationRequired: boolean;
+};
+
+export async function fetchChatKeyWraps(chatId: string): Promise<ChatKeyWraps> {
   const response = await fetch(`${API_V1}/chat/${chatId}/key-wraps`, {
     headers: authHeaders(),
   });
@@ -117,8 +123,8 @@ export async function fetchChatKeyWraps(chatId: string): Promise<ChatKeyWrapResp
     throw new Error("failed to fetch chat key wraps");
   }
 
-  const data = (await response.json()) as { wraps?: ChatKeyWrapResponse[] };
-  return data.wraps ?? [];
+  const data = (await response.json()) as { wraps?: ChatKeyWrapResponse[]; rotation_required?: boolean };
+  return { wraps: data.wraps ?? [], rotationRequired: data.rotation_required === true };
 }
 
 export async function uploadChatKeyVersion(

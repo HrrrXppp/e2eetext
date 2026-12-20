@@ -16,10 +16,12 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 #### Server
 
 - `DELETE /api/v1/chat/{nodeId}/{localId}/members/{userNodeId}/{userLocalId}` now also lets any member leave a chat by removing themselves (previously self-removal was a `400`). The last admin cannot leave while other members remain, and the last remaining member cannot leave; both get `400`. Removals lock the chat's membership rows, so two simultaneous leaves cannot empty the chat. The leaver's own connections receive `chat.removed` (#14).
+- Key rotation after a member leaves or is removed. Removing a member flags the chat (`chats.key_rotation_needed`, migration 000010), `GET /api/v1/chat/{nodeId}/{localId}/key-wraps` returns `rotation_required`, and adding a key version (or members) clears it (#14).
 
 #### Client
 
 - A **Leave chat** button in Chat Settings, with a confirm prompt and the server's refusal message when leaving is not allowed (#14).
+- The next send after a member left or was removed adds a new chat key version wrapped only for the remaining members, so the departed member cannot read new messages. A failed upload blocks the send (#14).
 
 ## [0.5.11](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-06
 

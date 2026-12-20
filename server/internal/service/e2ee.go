@@ -174,22 +174,32 @@ func (s *E2EEService) CreateChat(ctx context.Context, input CreateE2EEChatInput,
 	return s.repo.CreateChatWithKeys(ctx, name, userIDs, keyID, currentUserID, wrapsByUser, disappearAfterMinutes)
 }
 
-func (s *E2EEService) ListKeyWraps(ctx context.Context, chatID string, tokenUser TokenUser) ([]domain.UserChatKeyWrap, error) {
+// ListKeyWraps returns every wrap the member holds, oldest first, and whether the next sender must add a new key
+// version first because a member left or was removed.
+func (s *E2EEService) ListKeyWraps(ctx context.Context, chatID string, tokenUser TokenUser) ([]domain.UserChatKeyWrap, bool, error) {
 	chatID = strings.TrimSpace(chatID)
 	if chatID == "" {
-		return nil, fmt.Errorf("chat_id is required")
+		return nil, false, fmt.Errorf("chat_id is required")
 	}
 
 	currentUserID, err := ResolveCurrentUserID(ctx, tokenUser, s.userRepo, s.oidcProviderRepo)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	if err := requireUserBelongsToChat(ctx, s.chatRepo, chatID, currentUserID, ErrE2EEAccessDenied); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
-	return s.repo.ListKeyWrapsForUser(ctx, chatID, currentUserID)
+	wraps, err := s.repo.ListKeyWrapsForUser(ctx, chatID, currentUserID)
+	if err != nil {
+		return nil, false, err
+	}
+	rotationRequired, err := s.repo.KeyRotationRequired(ctx, chatID)
+	if err != nil {
+		return nil, false, err
+	}
+	return wraps, rotationRequired, nil
 }
 
 // AddKeyVersion adds a new chat key version with one wrap per current chat member. Existing versions and wraps are

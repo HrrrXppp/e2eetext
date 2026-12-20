@@ -226,6 +226,11 @@ func (r *ChatRepository) RemoveMember(ctx context.Context, chatID, userID string
 		return repository.ErrLastChatAdmin
 	}
 
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE chats SET key_rotation_needed = true WHERE id = $1`, chatID); err != nil {
+		return fmt.Errorf("flag chat key rotation: %w", err)
+	}
+
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit remove member tx: %w", err)
 	}

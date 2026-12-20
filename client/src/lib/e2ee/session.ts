@@ -114,6 +114,14 @@ export class ChatKeyUnavailableError extends Error {
   }
 }
 
+/** Thrown when sending needs a new key version because a member left or was removed since the newest one was added. */
+export class ChatKeyRotationRequiredError extends Error {
+  constructor() {
+    super("chat key must be rotated before sending");
+    this.name = "ChatKeyRotationRequiredError";
+  }
+}
+
 export const PREVIOUS_KEY_PLACEHOLDER = "Message encrypted with a previous key";
 
 // In-flight de-duplication. Opening a chat decrypts every message in parallel
@@ -121,6 +129,7 @@ export const PREVIOUS_KEY_PLACEHOLDER = "Message encrypted with a previous key";
 // fires its own key-wraps request. Entries live only while a request is pending
 // and are removed in finally, so a failure never poisons later retries.
 const inflightChatKeys = new Map<string, Promise<{ keyId: string; chatKey: Uint8Array }>>();
+const inflightRotations = new Map<string, Promise<{ keyId: string; chatKey: Uint8Array }>>();
 const inflightWraps = new Map<string, Promise<Awaited<ReturnType<typeof fetchChatKeyWraps>>>>();
 
 function dedupe<T>(map: Map<string, Promise<T>>, key: string, start: () => Promise<T>): Promise<T> {
@@ -162,11 +171,20 @@ async function resolveChatKey(
     throw new Error("missing identity keys");
   }
 
-  let wraps = await dedupe(inflightWraps, `${userId}:${chatId}`, () => fetchChatKeyWraps(chatId));
+  let { wraps, rotationRequired } = await dedupe(inflightWraps, `${userId}:${chatId}`, () =>
+    fetchChatKeyWraps(chatId),
+  );
   if (preferredKeyId && !wraps.some((item) => item.keyId === preferredKeyId)) {
     // A key version added after the first fetch (another member rotated the key). The shared in-flight result may
     // predate it, so look again with a separate request before giving up.
-    wraps = await dedupe(inflightWraps, `${userId}:${chatId}:refresh`, () => fetchChatKeyWraps(chatId));
+    ({ wraps, rotationRequired } = await dedupe(inflightWraps, `${userId}:${chatId}:refresh`, () =>
+      fetchChatKeyWraps(chatId),
+    ));
+  }
+  if (!preferredKeyId && rotationRequired) {
+    // Sending after a member left: the newest version is still wrapped for the departed member, so it must not
+    // be used for new messages.
+    throw new ChatKeyRotationRequiredError();
   }
   if (wraps.length === 0) {
     throw new Error("chat key wraps not found");
@@ -246,11 +264,20 @@ export async function encryptOutgoingMessage(input: {
   try {
     resolved = await ensureChatKey(input.senderUserId, input.chatId, input.keyId);
   } catch (error) {
-    if (input.keyId || !(error instanceof ChatKeyUnavailableError)) {
+    if (input.keyId) {
       throw error;
     }
-    console.error("chat key unavailable on this device, adding a new key version", error);
-    resolved = await rotateChatKey(input.senderUserId, input.chatId);
+    if (error instanceof ChatKeyRotationRequiredError) {
+      // A failed upload throws here, so nothing is ever encrypted under the old key; a retry rotates again.
+    } else if (error instanceof ChatKeyUnavailableError) {
+      console.error("chat key unavailable on this device, adding a new key version", error);
+    } else {
+      throw error;
+    }
+    const { senderUserId, chatId } = input;
+    resolved = await dedupe(inflightRotations, `${senderUserId}:${chatId}`, () =>
+      rotateChatKey(senderUserId, chatId),
+    );
   }
   const { keyId, chatKey } = resolved;
   const envelope = await encryptMessage({

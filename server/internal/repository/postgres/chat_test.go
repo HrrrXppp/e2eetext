@@ -410,6 +410,7 @@ func TestChatRepository_RemoveMember(t *testing.T) {
 	mock.ExpectExec(`DELETE FROM chat_admins`).WithArgs("chat", "user").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectQuery(`SELECT EXISTS\(SELECT 1 FROM chat_admins WHERE chat_id = \$1\)`).WithArgs("chat").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
+	mock.ExpectExec(`UPDATE chats SET key_rotation_needed = true`).WithArgs("chat").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
 	if err := NewChatRepository(db).RemoveMember(context.Background(), "chat", "user"); err != nil {

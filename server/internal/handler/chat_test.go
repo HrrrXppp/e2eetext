@@ -174,6 +174,10 @@ func (s *stubE2EERepo) ListKeyWrapsForUser(context.Context, string, string) ([]d
 	return nil, nil
 }
 
+func (s *stubE2EERepo) KeyRotationRequired(context.Context, string) (bool, error) {
+	return false, nil
+}
+
 func newChatHandlerForTest(chatRepo *stubChatRepo, userRepo *stubChatUserRepo, oidcRepo *stubChatOIDCProviderRepo) *ChatHandler {
 	if userRepo == nil {
 		userRepo = &stubChatUserRepo{}
