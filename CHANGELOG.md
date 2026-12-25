@@ -11,6 +11,16 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 ## [NEXT RELEASE]
 
+### Added
+
+#### Server
+
+- Separate WebSocket service, step 2 of #178: `server/cmd/ws` (image `e2eetext-ws`) receives realtime events from an SNS topic through a per-instance SQS queue and serves sockets after asking the main service to validate the client token (`WS_API_URL`). New `ws.SNSPublisher` and `GET /api/v1/ws/auth`. The API does not publish to SNS yet and the client still uses `/api/v1/ws`.
+
+#### Tooling & deployment
+
+- Terraform module `ws-events` (SNS topic and IAM, dev only) and the `e2eetext-ws` ECR repository; `build-and-push.sh` builds and pushes the ws image and fails early when the repository does not exist.
+
 ## [0.5.12](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-20
 
 ### Added

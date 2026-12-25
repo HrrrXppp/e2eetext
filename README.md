@@ -22,6 +22,7 @@ messenger/
 │   └── metrics/     # scheduled Lambda: Messages/Chats/Users counts to CloudWatch
 ├── server/          # Go API
 │   ├── cmd/messenger/
+│   ├── cmd/ws/            # separate WebSocket service (#178)
 │   └── internal/
 │       ├── app/           # route wiring
 │       ├── config/        # env configuration
@@ -31,7 +32,9 @@ messenger/
 │       ├── metrics/       # CloudWatch publisher (WebSocket connections)
 │       ├── middleware/    # logging, auth, rate limiting
 │       ├── repository/    # data access
-│       └── service/       # business logic
+│       ├── service/       # business logic
+│       ├── ws/            # hub, event publishers (in-process and SNS), SQS subscriber
+│       └── wsserver/      # HTTP surface of the WebSocket service
 └── docker-compose.yml     # local PostgreSQL
 ├── maintenance/
 │   ├── ecr/               # build + push images to AWS ECR
@@ -160,6 +163,8 @@ Open **http://localhost:5173**.
 | `METRICS_CLOUDWATCH_NAMESPACE` | _(unset)_                                             | CloudWatch namespace, e.g. `E2EEText/Messenger`. Publishing is enabled only when this and `AWS_REGION` are both set |
 | `METRICS_ENVIRONMENT` | _(unset)_                                                      | Value of the `Environment` metric dimension (`dev`/`prod`); omitted when empty |
 
+The separate WebSocket service (`server/cmd/ws`, see [Separate WebSocket service](#separate-websocket-service)) reads only the environment: `WS_ADDR` (default `:8081`), `EVENTS_TOPIC_ARN` (required), `AWS_REGION` (required), `WS_QUEUE_PREFIX` (required, e.g. `e2eetext-dev-ws-`), `WS_API_URL` (required, base URL of the main service the WS service asks to validate tokens, e.g. `http://api:8080`), and the same `METRICS_*` variables. Set `AWS_ENDPOINT_URL` to point the AWS SDK at a local emulator.
+
 The client reads one optional build-time variable: `VITE_DONATE_URL` overrides the footer's donation link (default lives in `client/src/lib/config.ts`).
 
 OAuth client credentials live in `server/config.json` under `oauth_credentials`, keyed by provider slug (e.g. `google`).
@@ -215,6 +220,7 @@ All routes below require `Authorization: Bearer <id_token>` (or `?token=` for th
 | `POST` | `/api/v1/message` | Create message (`chat_id`, `user_id`, `data`; scoped IDs) |
 | `PATCH` | `/api/v1/message/{nodeId}/{localId}` | Mark message read (`{"unread": false}`) |
 | `GET` | `/api/v1/ws` | WebSocket for realtime events (`chat.added`, `chat.removed`, `chat.unread`) |
+| `GET` | `/api/v1/ws/auth` | Token check for the separate WebSocket service: with a valid bearer token answers `{ "userId": "..." }`, otherwise `401` |
 
 Removing a member deletes their membership, unread state, key wraps and admin row for that chat in one transaction and sends them a `chat.removed` WebSocket event (`{ "type": "chat.removed", "chatId": "{nodeId}/{localId}" }`), so their client drops the chat live. In the client, clicking the chat name in the open chat's header opens the **Chat Settings** window: it lists the members and, for chat admins, shows a Remove button (with a confirm prompt) next to every other member. Leaving a chat uses the same route with your own user ID (same cleanup and the same `chat.removed` event; the chat key is not rotated). In the Chat Settings window every member sees a **Leave chat** button (with a confirm prompt); if the server refuses because you are the last admin or last member, its message is shown and the window stays open.
 
@@ -312,6 +318,17 @@ Desktop browsers only. When a `chat.unread` WebSocket event raises a chat's unre
 - **Requirements** — HTTPS (or `localhost`). The button is hidden when the API is unavailable and on Android/iOS, which need a service worker plus Web Push (tracked separately).
 - **OS settings** — Do Not Disturb / Focus Assist must be off and the browser allowed in OS notification settings, or the OS hides the notification.
 - **Limits** — only works while a tab is open; multiple open tabs may briefly double-notify.
+
+## Separate WebSocket service
+
+Work in progress (#178, step 2 of 5). Realtime events will move from the in-process hub to a separate service, `server/cmd/ws` (image `e2eetext-ws`, built from `server/Dockerfile.ws`, listens on `:8081`). Today the API still serves `/api/v1/ws` itself and CloudFront does not route to the new service; nothing publishes to SNS yet (the API will dual-publish in step 3).
+
+- **Events.** `ws.SNSPublisher` implements `ws.EventPublisher`: one SNS message per target user and event, body `{v, type, userId, eventId, ts, data}` where `data` is the exact socket frame (IDs and counts only). Publishing is asynchronous through a bounded buffer, so a slow SNS never blocks a response; failures are logged and never become API errors. A `chat.unread` frame over 200 KiB is cut to the most recently updated chats.
+- **Fan-out.** Each WS instance creates its own SQS queue (`WS_QUEUE_PREFIX` plus an instance id), lets the topic send to it, subscribes it with raw delivery and long-polls it. `/ready` turns green only after the subscription exists. Delivery is at-least-once and unordered; repeated event ids are dropped (10k ids, 5 minutes). On SIGTERM the instance unsubscribes and deletes its queue. A crashed instance leaves its queue behind (300 s message retention); the reaper Lambda for these is a later step.
+- **Auth.** The client opens `/api/v1/ws?token=...` on the WS service (or sends `Authorization: Bearer ...`). The WS service has no database, so it forwards the token to the main service (`GET {WS_API_URL}/api/v1/ws/auth`, 5 second timeout) and upgrades the socket only when that answers `200` with the user id. A rejected token gets `401`; if the main service cannot answer the client gets `503` and retries. Every connect makes one validation request, so a cache can later sit in front of it without touching the database. A socket is closed after 12 hours so the client reconnects and its token is checked again.
+- **Endpoints.** `GET /health` (liveness), `GET /ready`, `GET /api/v1/ws`.
+- **Terraform.** `terraform/modules/ws-events` (used by `envs/dev` only for now) creates the SNS topic `e2eetext-{env}-events` and gives the instance role `sns:Publish` on it plus the queue and subscribe permissions the WS container needs. The `e2eetext-ws` ECR repository is created in `envs/shared`; `maintenance/ecr/build-and-push.sh` pushes the image and fails before building anything if the repository does not exist yet.
+- **Not in this step.** Compose and `deploy.sh` do not start the WS container yet, there are no WS alarms or queue-depth metrics, and the client still uses `/api/v1/ws`.
 
 ## Metrics
 
@@ -530,7 +547,7 @@ cp maintenance/ecr/.env.example maintenance/ecr/.env
 bash maintenance/ecr/create-repos.sh
 ```
 
-Creates `e2eetext-server` and `e2eetext-client` repositories in ECR.
+Creates `e2eetext-server`, `e2eetext-client` and `e2eetext-ws` repositories in ECR.
 
 ### 3. Build images locally and push to ECR
 
@@ -809,6 +826,8 @@ terraform init
 # ECR repositories
 terraform import 'module.ecr.aws_ecr_repository.this["e2eetext-server"]' e2eetext-server
 terraform import 'module.ecr.aws_ecr_repository.this["e2eetext-client"]' e2eetext-client
+# e2eetext-ws (#178) is new and does not exist yet: do not import it, the
+# first apply creates it.
 
 # GitHub Actions OIDC identity provider
 terraform import module.github_oidc.aws_iam_openid_connect_provider.github \
