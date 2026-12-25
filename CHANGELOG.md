@@ -21,6 +21,12 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 - Terraform module `ws-events` (SNS topic and IAM, dev only) and the `e2eetext-ws` ECR repository; `build-and-push.sh` builds and pushes the ws image and fails early when the repository does not exist.
 
+### Fixed
+
+#### Tooling & deployment
+
+- `build-and-push.sh` checks that `e2eetext-ws` is readable with `ecr:DescribeImages`, which the GitHub Actions push role already has. The previous `DescribeRepositories` check failed in CI even after the repository existed.
+
 ## [0.5.12](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-20
 
 ### Added
