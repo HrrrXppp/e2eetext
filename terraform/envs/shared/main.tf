@@ -10,9 +10,10 @@ provider "aws" {
 module "ecr" {
   source = "../../modules/ecr"
 
-  # Matches maintenance/ecr/create-repos.sh exactly: one shared pair, used
-  # for both dev and prod (distinguished only by IMAGE_TAG at deploy time).
-  repository_names = ["e2eetext-server", "e2eetext-client"]
+  # Matches maintenance/ecr/create-repos.sh exactly: shared repos, used for
+  # both dev and prod (distinguished only by IMAGE_TAG at deploy time).
+  # e2eetext-ws is the separate WebSocket service (#178).
+  repository_names = ["e2eetext-server", "e2eetext-client", "e2eetext-ws"]
 }
 
 module "github_oidc" {
