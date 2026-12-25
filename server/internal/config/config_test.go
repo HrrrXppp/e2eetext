@@ -470,6 +470,18 @@ func setWSServiceEnv(t *testing.T) {
 	t.Setenv("AWS_REGION", "us-east-2")
 	t.Setenv("WS_QUEUE_PREFIX", "e2eetext-dev-ws-")
 	t.Setenv("WS_API_URL", "http://api:8080")
+	writeWSServiceConfig(t, `{}`)
+}
+
+// writeWSServiceConfig writes the JSON config the WS service reads and points
+// CONFIG_PATH at it.
+func writeWSServiceConfig(t *testing.T, contents string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+		t.Fatalf("write config file: %v", err)
+	}
+	t.Setenv("CONFIG_PATH", path)
 }
 
 func TestLoadWSServiceDefaultsAddr(t *testing.T) {
@@ -533,8 +545,6 @@ func TestLoadWSServiceRequiresSettings(t *testing.T) {
 
 func TestLoadWSServiceRateLimit(t *testing.T) {
 	setWSServiceEnv(t)
-	t.Setenv("WS_RATE_LIMIT_PER_MINUTE", "")
-	t.Setenv("WS_RATE_LIMIT_BURST", "")
 	cfg, err := LoadWSService()
 	if err != nil {
 		t.Fatal(err)
@@ -543,18 +553,29 @@ func TestLoadWSServiceRateLimit(t *testing.T) {
 		t.Errorf("default RateLimit = %+v", cfg.RateLimit)
 	}
 
-	t.Setenv("WS_RATE_LIMIT_PER_MINUTE", "120")
-	t.Setenv("WS_RATE_LIMIT_BURST", "0")
+	writeWSServiceConfig(t, `{"rate_limits": {"ws": {"requests_per_minute": 20, "burst": 5}}}`)
 	cfg, err = LoadWSService()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.RateLimit != (RateLimitConfig{RequestsPerMinute: 120, Burst: 0}) {
+	if cfg.RateLimit != (RateLimitConfig{RequestsPerMinute: 20, Burst: 5}) {
 		t.Errorf("RateLimit = %+v", cfg.RateLimit)
 	}
 
-	t.Setenv("WS_RATE_LIMIT_BURST", "many")
-	if _, err := LoadWSService(); err == nil || !strings.Contains(err.Error(), "WS_RATE_LIMIT_BURST must be an integer") {
+	writeWSServiceConfig(t, `{"rate_limits": {"ws": {"requests_per_minute": 0, "burst": 0}}}`)
+	cfg, err = LoadWSService()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.RateLimit != (RateLimitConfig{}) {
+		t.Errorf("disabled RateLimit = %+v", cfg.RateLimit)
+	}
+}
+
+func TestLoadWSServiceRequiresConfigFile(t *testing.T) {
+	setWSServiceEnv(t)
+	t.Setenv("CONFIG_PATH", "")
+	if _, err := LoadWSService(); err == nil || !strings.Contains(err.Error(), "CONFIG_PATH is required") {
 		t.Fatalf("error = %v", err)
 	}
 }
