@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/sns"
+
+	"github.com/ekhrunov/messenger/server/internal/config"
 )
 
 type fakeSNS struct {
@@ -34,7 +36,7 @@ func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Disca
 
 func TestSNSPublisherPublishesEnvelope(t *testing.T) {
 	client := &fakeSNS{}
-	p := NewSNSPublisher(client, "arn:topic", "node-1", discardLogger())
+	p := NewSNSPublisher(client, "arn:topic", "node-1", config.DefaultEventPublisher(), discardLogger())
 
 	p.NotifyChatAdded("user-1", ChatAddedEvent{Type: EventTypeChatAdded, ChatID: "c1"})
 	p.NotifyChatRemoved("user-2", ChatRemovedEvent{Type: EventTypeChatRemoved, ChatID: "c2"})
@@ -60,6 +62,9 @@ func TestSNSPublisherPublishesEnvelope(t *testing.T) {
 	}
 	if byUser["user-2"].Type != EventTypeChatRemoved {
 		t.Fatalf("user-2 envelope %+v", byUser["user-2"])
+	}
+	if len(client.attrs) == 0 {
+		t.Fatal("no message attributes were captured")
 	}
 	for _, a := range client.attrs {
 		if a["topic"] != "arn:topic" || a["nodeId"] != "node-1" || a["schemaVersion"] != "1" || a["eventType"] == "" || a["userId"] == "" {

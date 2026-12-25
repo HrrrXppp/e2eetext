@@ -40,6 +40,7 @@ type Config struct {
 	RateLimits       RateLimits
 	Metrics          MetricsConfig
 	Sitemap          SitemapConfig
+	EventPublisher   EventPublisher
 }
 
 // SitemapConfig is the public host list and the pages a sitemap may name.
@@ -219,8 +220,14 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
+	eventPublisher, err := LoadEventPublisher()
+	if err != nil {
+		return Config{}, err
+	}
+
 	return Config{
 		Addr:             addr,
+		EventPublisher:   eventPublisher,
 		DatabaseURL:      databaseURL,
 		OAuthCredentials: oauthCredentials,
 		RateLimits:       normalizeRateLimits(fileCfg.RateLimits),

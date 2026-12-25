@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoadEnvFilesFindsRepoRoot(t *testing.T) {
@@ -528,4 +529,66 @@ func TestLoadWSServiceRequiresSettings(t *testing.T) {
 			t.Fatalf("error = %v", err)
 		}
 	})
+}
+
+func TestLoadWSServiceRateLimit(t *testing.T) {
+	setWSServiceEnv(t)
+	t.Setenv("WS_RATE_LIMIT_PER_MINUTE", "")
+	t.Setenv("WS_RATE_LIMIT_BURST", "")
+	cfg, err := LoadWSService()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.RateLimit != (RateLimitConfig{RequestsPerMinute: 30, Burst: 10}) {
+		t.Errorf("default RateLimit = %+v", cfg.RateLimit)
+	}
+
+	t.Setenv("WS_RATE_LIMIT_PER_MINUTE", "120")
+	t.Setenv("WS_RATE_LIMIT_BURST", "0")
+	cfg, err = LoadWSService()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.RateLimit != (RateLimitConfig{RequestsPerMinute: 120, Burst: 0}) {
+		t.Errorf("RateLimit = %+v", cfg.RateLimit)
+	}
+
+	t.Setenv("WS_RATE_LIMIT_BURST", "many")
+	if _, err := LoadWSService(); err == nil || !strings.Contains(err.Error(), "WS_RATE_LIMIT_BURST must be an integer") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestLoadEventPublisher(t *testing.T) {
+	for _, name := range []string{"EVENTS_PUBLISH_QUEUE_SIZE", "EVENTS_PUBLISH_WORKERS", "EVENTS_PUBLISH_TIMEOUT", "EVENTS_PUBLISH_MAX_FRAME_BYTES"} {
+		t.Setenv(name, "")
+	}
+	cfg, err := LoadEventPublisher()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg != DefaultEventPublisher() {
+		t.Errorf("default cfg = %+v", cfg)
+	}
+
+	t.Setenv("EVENTS_PUBLISH_QUEUE_SIZE", "10")
+	t.Setenv("EVENTS_PUBLISH_WORKERS", "2")
+	t.Setenv("EVENTS_PUBLISH_TIMEOUT", "3s")
+	t.Setenv("EVENTS_PUBLISH_MAX_FRAME_BYTES", "4096")
+	cfg, err = LoadEventPublisher()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.QueueSize != 10 || cfg.Workers != 2 || cfg.Timeout != 3*time.Second || cfg.MaxFrameBytes != 4096 {
+		t.Errorf("cfg = %+v", cfg)
+	}
+
+	for _, env := range []string{"EVENTS_PUBLISH_QUEUE_SIZE", "EVENTS_PUBLISH_WORKERS", "EVENTS_PUBLISH_TIMEOUT", "EVENTS_PUBLISH_MAX_FRAME_BYTES"} {
+		t.Run(env, func(t *testing.T) {
+			t.Setenv(env, "-1")
+			if _, err := LoadEventPublisher(); err == nil || !strings.Contains(err.Error(), env) {
+				t.Fatalf("error = %v", err)
+			}
+		})
+	}
 }

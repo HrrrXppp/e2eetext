@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -16,8 +17,11 @@ type WSService struct {
 	QueuePrefix string
 	// APIURL is the base URL of the main service the WS service asks to
 	// validate client tokens (GET /api/v1/ws/auth).
-	APIURL  string
-	Metrics MetricsConfig
+	APIURL string
+	// RateLimit guards the WebSocket upgrade handshake by client IP. A
+	// non-positive value disables limiting.
+	RateLimit RateLimitConfig
+	Metrics   MetricsConfig
 }
 
 // LoadWSService reads the WebSocket service settings from the environment.
@@ -35,6 +39,14 @@ func LoadWSService() (WSService, error) {
 			Namespace:   strings.TrimSpace(os.Getenv("METRICS_CLOUDWATCH_NAMESPACE")),
 			Environment: strings.TrimSpace(os.Getenv("METRICS_ENVIRONMENT")),
 		},
+	}
+	var err error
+	cfg.RateLimit = defaultRateLimits().WS
+	if cfg.RateLimit.RequestsPerMinute, err = intEnv("WS_RATE_LIMIT_PER_MINUTE", cfg.RateLimit.RequestsPerMinute); err != nil {
+		return WSService{}, err
+	}
+	if cfg.RateLimit.Burst, err = intEnv("WS_RATE_LIMIT_BURST", cfg.RateLimit.Burst); err != nil {
+		return WSService{}, err
 	}
 	if cfg.Addr == "" {
 		cfg.Addr = ":8081"
@@ -55,4 +67,17 @@ func LoadWSService() (WSService, error) {
 		return WSService{}, fmt.Errorf("WS_API_URL must be an http(s) URL")
 	}
 	return cfg, nil
+}
+
+// intEnv reads an integer variable, or returns def when it is unset.
+func intEnv(name string, def int) (int, error) {
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be an integer", name)
+	}
+	return n, nil
 }

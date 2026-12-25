@@ -14,16 +14,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sns"
 	snstypes "github.com/aws/aws-sdk-go-v2/service/sns/types"
-)
 
-const (
-	// maxFrameBytes caps one chat.unread frame. SNS and SQS allow 256 KiB per
-	// message, and the envelope adds a little on top.
-	maxFrameBytes = 200 * 1024
-
-	publishQueueSize = 1024
-	publishWorkers   = 4
-	publishTimeout   = 10 * time.Second
+	"github.com/ekhrunov/messenger/server/internal/config"
 )
 
 // SNSAPI is the subset of the SNS client the publisher uses.
@@ -44,6 +36,9 @@ type SNSPublisher struct {
 	topicARN string
 	nodeID   string
 	logger   *slog.Logger
+	timeout  time.Duration
+	maxFrame int
+	workers  int
 
 	mu     sync.RWMutex // guards closed and sends on jobs
 	closed bool
@@ -51,16 +46,19 @@ type SNSPublisher struct {
 	wg     sync.WaitGroup
 }
 
-// NewSNSPublisher starts the workers. Call Close on shutdown to drain.
-func NewSNSPublisher(client SNSAPI, topicARN, nodeID string, logger *slog.Logger) *SNSPublisher {
+// NewSNSPublisher starts the workers. Call Close on shutdown to drain. cfg
+// comes from config.LoadEventPublisher.
+func NewSNSPublisher(client SNSAPI, topicARN, nodeID string, cfg config.EventPublisher, logger *slog.Logger) *SNSPublisher {
 	p := &SNSPublisher{
 		client:   client,
 		topicARN: topicARN,
 		nodeID:   nodeID,
 		logger:   logger,
-		jobs:     make(chan publishJob, publishQueueSize),
+		timeout:  cfg.Timeout,
+		maxFrame: cfg.MaxFrameBytes,
+		jobs:     make(chan publishJob, cfg.QueueSize),
 	}
-	for i := 0; i < publishWorkers; i++ {
+	for i := 0; i < cfg.Workers; i++ {
 		p.wg.Add(1)
 		go p.work()
 	}
@@ -69,17 +67,21 @@ func NewSNSPublisher(client SNSAPI, topicARN, nodeID string, logger *slog.Logger
 
 // Close stops accepting events and waits for queued ones to be sent.
 func (p *SNSPublisher) Close() {
+	p.stopAccepting()
+	p.wg.Wait()
+}
+
+func (p *SNSPublisher) stopAccepting() {
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	if !p.closed {
 		p.closed = true
 		close(p.jobs)
 	}
-	p.mu.Unlock()
-	p.wg.Wait()
 }
 
 func (p *SNSPublisher) NotifyChatUnread(userID string, event ChatUnreadEvent) {
-	event.Chats = truncateUnread(event, maxFrameBytes)
+	event.Chats = truncateUnread(event, p.maxFrame)
 	p.enqueue(userID, EventTypeChatUnread, event)
 }
 
@@ -114,12 +116,13 @@ func (p *SNSPublisher) enqueue(userID, eventType string, frame any) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	if p.closed {
+		p.logger.Error("realtime publisher closed, event dropped", "type", eventType, "event_id", eventID)
 		return
 	}
 	select {
 	case p.jobs <- job:
 	default:
-		p.logger.Warn("realtime publish buffer full, event dropped", "type", eventType, "event_id", eventID)
+		p.logger.Error("realtime publish buffer full, event dropped", "type", eventType, "event_id", eventID)
 	}
 }
 
@@ -136,7 +139,7 @@ func (p *SNSPublisher) publish(envelope Envelope) {
 		p.logger.Warn("encode realtime envelope failed", "event_id", envelope.EventID, "err", err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), publishTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), p.timeout)
 	defer cancel()
 
 	_, err = p.client.Publish(ctx, &sns.PublishInput{

@@ -22,6 +22,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 	"github.com/ekhrunov/messenger/server/internal/config"
 	"github.com/ekhrunov/messenger/server/internal/metrics"
+	"github.com/ekhrunov/messenger/server/internal/middleware"
 	"github.com/ekhrunov/messenger/server/internal/ws"
 	"github.com/ekhrunov/messenger/server/internal/wsserver"
 )
@@ -85,8 +86,11 @@ func run(logger *slog.Logger) error {
 	}
 
 	server := &http.Server{
-		Addr:        cfg.Addr,
-		Handler:     wsserver.New(validator, hub, logger, subscriber.Ready),
+		Addr: cfg.Addr,
+		Handler: wsserver.New(validator, hub, logger, subscriber.Ready, middleware.RateLimitConfig{
+			RequestsPerMinute: cfg.RateLimit.RequestsPerMinute,
+			Burst:             cfg.RateLimit.Burst,
+		}),
 		ReadTimeout: 10 * time.Second,
 		IdleTimeout: 60 * time.Second,
 	}

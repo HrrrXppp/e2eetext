@@ -28,8 +28,9 @@ type server struct {
 }
 
 // New returns the service handler. ready reports whether the event queue is
-// subscribed; /ready answers 503 until then.
-func New(auth TokenValidator, hub *ws.Hub, logger *slog.Logger, ready func() bool) http.Handler {
+// subscribed; /ready answers 503 until then. rateLimit guards the upgrade
+// handshake by client IP.
+func New(auth TokenValidator, hub *ws.Hub, logger *slog.Logger, ready func() bool, rateLimit middleware.RateLimitConfig) http.Handler {
 	s := &server{
 		auth:   auth,
 		hub:    hub,
@@ -42,7 +43,7 @@ func New(auth TokenValidator, hub *ws.Hub, logger *slog.Logger, ready func() boo
 		},
 	}
 
-	limit := middleware.RateLimit(middleware.RateLimitConfig{RequestsPerMinute: 30, Burst: 10}, middleware.IPKey)
+	limit := middleware.RateLimit(rateLimit, middleware.IPKey)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
