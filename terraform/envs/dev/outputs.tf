@@ -42,3 +42,13 @@ output "static_site_certificate_dns_validation" {
   description = "CNAME records to create so the dev us-east-1 certificate can be issued. Empty when static_site_certificate_arn is set."
   value       = module.static_site.certificate_dns_validation
 }
+
+output "events_topic_arn" {
+  description = "SNS topic for realtime events (EVENTS_TOPIC_ARN for the API and the WS service)."
+  value       = module.ws_events.topic_arn
+}
+
+output "ws_queue_prefix" {
+  description = "Prefix for the WS service's per-instance queues (WS_QUEUE_PREFIX)."
+  value       = module.ws_events.queue_prefix
+}

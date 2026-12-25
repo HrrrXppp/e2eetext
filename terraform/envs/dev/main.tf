@@ -104,6 +104,20 @@ module "ec2" {
   tags = var.tags
 }
 
+# --- Separate WebSocket service events (#178, step 2) ---
+# SNS topic plus IAM for the API (publish) and the WS container (queues,
+# subscribe). The WS container shares the API host. CloudFront does not
+# route to it yet.
+module "ws_events" {
+  source = "../../modules/ws-events"
+
+  environment        = "dev"
+  queue_prefix       = "e2eetext-dev-ws-"
+  instance_role_name = var.create_ec2_iam_instance_profile ? var.ec2_iam_role_name : ""
+
+  tags = var.tags
+}
+
 # module.alb is gone. The next apply destroys dev-e2eetext, its target
 # groups, listeners, and rules. The pre-existing ALB security group is not
 # managed here and stays in the account.
