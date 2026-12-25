@@ -60,37 +60,5 @@ func (h *WSHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	go h.serveConn(conn, userID)
-}
-
-func (h *WSHandler) serveConn(conn *websocket.Conn, userID string) {
-	defer conn.Close()
-
-	h.hub.Register(userID, conn)
-	defer h.hub.Unregister(userID, conn)
-
-	h.logger.Info("websocket connected", "user_id", userID)
-
-	for {
-		_, payload, err := conn.ReadMessage()
-		if err != nil {
-			break
-		}
-
-		if !ws.IsHeartbeat(payload) {
-			continue
-		}
-
-		ack, err := ws.HeartbeatAckPayload()
-		if err != nil {
-			h.logger.Warn("encode heartbeat ack failed", "err", err)
-			continue
-		}
-
-		if err := conn.WriteMessage(websocket.TextMessage, ack); err != nil {
-			break
-		}
-	}
-
-	h.logger.Info("websocket disconnected", "user_id", userID)
+	go ws.Serve(conn, h.hub, userID, h.logger, 0)
 }

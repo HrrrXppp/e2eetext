@@ -78,10 +78,21 @@ func (h *Hub) notify(userID string, payload any) {
 		return
 	}
 
+	h.Deliver(userID, data)
+}
+
+// Deliver writes an already-encoded frame to every connection of userID on
+// this node. The WebSocket service uses it to forward frames from the queue.
+// It reports how many connections were written to.
+func (h *Hub) Deliver(userID string, frame []byte) int {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 
+	delivered := 0
 	for conn := range h.conns[userID] {
-		_ = conn.WriteMessage(websocket.TextMessage, data)
+		if err := conn.WriteMessage(websocket.TextMessage, frame); err == nil {
+			delivered++
+		}
 	}
+	return delivered
 }
