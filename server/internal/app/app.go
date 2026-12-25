@@ -98,6 +98,11 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, db *sql.DB
 	wsHandler := handler.NewWSHandler(authService, logger, hub, userRepo, oidcProviderRepo)
 	mux.Handle("GET /api/v1/ws", wsLimit(http.HandlerFunc(wsHandler.ServeHTTP)))
 
+	// Token check for the separate WebSocket service, which has no database
+	// and forwards the client's token here.
+	wsAuthHandler := handler.NewWSAuthHandler(userRepo, oidcProviderRepo)
+	mux.Handle("GET /api/v1/ws/auth", requireAuth(defaultLimit(http.HandlerFunc(wsAuthHandler.Validate))))
+
 	root := middleware.Logging(logger)(mux)
 
 	application := &App{handler: root, db: db}
