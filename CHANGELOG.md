@@ -11,6 +11,8 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 ## [NEXT RELEASE]
 
+## [0.5.13](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-25
+
 ### Added
 
 #### Server
@@ -20,6 +22,13 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 #### Tooling & deployment
 
 - Terraform module `ws-events` (SNS topic and IAM, dev only) and the `e2eetext-ws` ECR repository; `build-and-push.sh` builds and pushes the ws image and fails early when the repository does not exist.
+- Dig and prod deployed version pins are `v0.5.13`
+
+### Changed
+
+#### Server
+
+- Chat and message handlers publish realtime events through `ws.EventPublisher`. The in-process hub still delivers those events, so client behavior is unchanged (#178).
 
 ### Fixed
 
