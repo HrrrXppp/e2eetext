@@ -461,3 +461,71 @@ func TestMetricsConfigEnabled(t *testing.T) {
 		}
 	}
 }
+
+func setWSServiceEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("WS_ADDR", "")
+	t.Setenv("EVENTS_TOPIC_ARN", "arn:aws:sns:us-east-2:123456789012:e2eetext-dev-events")
+	t.Setenv("AWS_REGION", "us-east-2")
+	t.Setenv("WS_QUEUE_PREFIX", "e2eetext-dev-ws-")
+	t.Setenv("WS_API_URL", "http://api:8080")
+}
+
+func TestLoadWSServiceDefaultsAddr(t *testing.T) {
+	setWSServiceEnv(t)
+
+	cfg, err := LoadWSService()
+	if err != nil {
+		t.Fatalf("LoadWSService() error = %v", err)
+	}
+	if cfg.Addr != ":8081" {
+		t.Errorf("Addr = %q, want :8081", cfg.Addr)
+	}
+	if cfg.QueuePrefix != "e2eetext-dev-ws-" || cfg.Region != "us-east-2" {
+		t.Errorf("cfg = %+v", cfg)
+	}
+}
+
+func TestLoadWSServiceReadsAPIURL(t *testing.T) {
+	setWSServiceEnv(t)
+	t.Setenv("WS_API_URL", " https://api.internal:8443 ")
+
+	cfg, err := LoadWSService()
+	if err != nil {
+		t.Fatalf("LoadWSService() error = %v", err)
+	}
+	if cfg.APIURL != "https://api.internal:8443" {
+		t.Errorf("APIURL = %q", cfg.APIURL)
+	}
+}
+
+func TestLoadWSServiceRequiresSettings(t *testing.T) {
+	cases := []struct {
+		env  string
+		want string
+	}{
+		{"EVENTS_TOPIC_ARN", "EVENTS_TOPIC_ARN is required"},
+		{"AWS_REGION", "AWS_REGION is required"},
+		{"WS_QUEUE_PREFIX", "WS_QUEUE_PREFIX is required"},
+		{"WS_API_URL", "WS_API_URL is required"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.env, func(t *testing.T) {
+			setWSServiceEnv(t)
+			t.Setenv(tc.env, "")
+			_, err := LoadWSService()
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+
+	t.Run("api url scheme", func(t *testing.T) {
+		setWSServiceEnv(t)
+		t.Setenv("WS_API_URL", "api:8080")
+		_, err := LoadWSService()
+		if err == nil || !strings.Contains(err.Error(), "WS_API_URL must be an http(s) URL") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+}
