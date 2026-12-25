@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ekhrunov/messenger/server/internal/middleware"
 	"github.com/ekhrunov/messenger/server/internal/ws"
 	"github.com/gorilla/websocket"
 )
@@ -38,7 +39,7 @@ func newTestServer(t *testing.T, ready bool) (*httptest.Server, *ws.Hub) {
 func newTestServerWith(t *testing.T, ready bool, v TokenValidator) (*httptest.Server, *ws.Hub) {
 	t.Helper()
 	hub := ws.NewHub()
-	srv := httptest.NewServer(New(v, hub, slog.New(slog.NewTextHandler(io.Discard, nil)), func() bool { return ready }))
+	srv := httptest.NewServer(New(v, hub, slog.New(slog.NewTextHandler(io.Discard, nil)), func() bool { return ready }, middleware.RateLimitConfig{RequestsPerMinute: 30, Burst: 10}))
 	t.Cleanup(srv.Close)
 	return srv, hub
 }
