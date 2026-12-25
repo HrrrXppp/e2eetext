@@ -24,14 +24,30 @@ aws ecr get-login-password --region "$AWS_REGION" \
   | docker login --username AWS --password-stdin "$ECR_REGISTRY"
 
 SERVER_IMAGE="${ECR_REGISTRY}/e2eetext-server:${IMAGE_TAG}"
+WS_IMAGE="${ECR_REGISTRY}/e2eetext-ws:${IMAGE_TAG}"
+
+# The WebSocket service image (#178) needs its ECR repo from terraform/envs/shared.
+# Fail before building anything when it is missing, so a release never ships half its images.
+if ! aws ecr describe-repositories --repository-names e2eetext-ws --region "$AWS_REGION" >/dev/null 2>&1; then
+  echo "error: ECR repository e2eetext-ws does not exist or cannot be read (apply terraform/envs/shared)." >&2
+  exit 1
+fi
 
 echo "Building server -> $SERVER_IMAGE"
 docker build "${BUILD_ARGS[@]}" -f "$ROOT_DIR/server/Dockerfile" -t "$SERVER_IMAGE" "$ROOT_DIR"
 docker push "$SERVER_IMAGE"
 
+echo "Building ws -> $WS_IMAGE"
+docker build "${BUILD_ARGS[@]}" -f "$ROOT_DIR/server/Dockerfile.ws" -t "$WS_IMAGE" "$ROOT_DIR"
+docker push "$WS_IMAGE"
+
+PUSHED_IMAGES=("$SERVER_IMAGE" "$WS_IMAGE")
+
 echo ""
 echo "Pushed:"
-echo "  $SERVER_IMAGE"
+for image in "${PUSHED_IMAGES[@]}"; do
+  echo "  $image"
+done
 echo ""
 echo "On EC2, set in maintenance/ec2/.env:"
 echo "  AWS_ACCOUNT_ID=$AWS_ACCOUNT_ID"
