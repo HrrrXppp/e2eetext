@@ -15,7 +15,7 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 #### Server
 
-- Separate WebSocket service, step 2 of #178: `server/cmd/ws` (image `e2eetext-ws`) receives realtime events from an SNS topic through a per-instance SQS queue and serves sockets after asking the main service to validate the client token (`WS_API_URL`). New `ws.SNSPublisher` and `GET /api/v1/ws/auth`. The API does not publish to SNS yet and the client still uses `/api/v1/ws`. The WS handshake rate limit (`WS_RATE_LIMIT_PER_MINUTE`, `WS_RATE_LIMIT_BURST`) and the SNS publisher settings (`EVENTS_PUBLISH_*`) are read from the environment.
+- Separate WebSocket service, step 2 of #178: `server/cmd/ws` (image `e2eetext-ws`) receives realtime events from an SNS topic through a per-instance SQS queue and serves sockets after asking the main service to validate the client token (`WS_API_URL`). New `ws.SNSPublisher` and `GET /api/v1/ws/auth`. The API does not publish to SNS yet and the client still uses `/api/v1/ws`. The WS handshake rate limit is `rate_limits.ws` in the JSON file at `CONFIG_PATH`, the same file and key as the main service (`maintenance/ec2/config/config.example.json`). The SNS publisher settings (`EVENTS_PUBLISH_*`) are read from the environment.
 
 #### Tooling & deployment
 

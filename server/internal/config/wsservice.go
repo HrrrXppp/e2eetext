@@ -4,12 +4,13 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 )
 
-// WSService configures the separate WebSocket service (cmd/ws). It reads only
-// the environment: the service has no database and no config file.
+// WSService configures the separate WebSocket service (cmd/ws). It has no
+// database. Settings come from the environment, except the handshake rate
+// limit, which is rate_limits.ws in the JSON file at CONFIG_PATH (the same
+// file and key the main service reads).
 type WSService struct {
 	Addr        string
 	TopicARN    string
@@ -19,7 +20,8 @@ type WSService struct {
 	// validate client tokens (GET /api/v1/ws/auth).
 	APIURL string
 	// RateLimit guards the WebSocket upgrade handshake by client IP. A
-	// non-positive value disables limiting.
+	// non-positive value disables limiting. It comes from rate_limits.ws in
+	// the JSON config, with the built-in default when that key is omitted.
 	RateLimit RateLimitConfig
 	Metrics   MetricsConfig
 }
@@ -40,14 +42,11 @@ func LoadWSService() (WSService, error) {
 			Environment: strings.TrimSpace(os.Getenv("METRICS_ENVIRONMENT")),
 		},
 	}
-	var err error
-	cfg.RateLimit = defaultRateLimits().WS
-	if cfg.RateLimit.RequestsPerMinute, err = intEnv("WS_RATE_LIMIT_PER_MINUTE", cfg.RateLimit.RequestsPerMinute); err != nil {
+	fileCfg, err := loadFileConfig()
+	if err != nil {
 		return WSService{}, err
 	}
-	if cfg.RateLimit.Burst, err = intEnv("WS_RATE_LIMIT_BURST", cfg.RateLimit.Burst); err != nil {
-		return WSService{}, err
-	}
+	cfg.RateLimit = normalizeRateLimits(fileCfg.RateLimits).WS
 	if cfg.Addr == "" {
 		cfg.Addr = ":8081"
 	}
@@ -67,17 +66,4 @@ func LoadWSService() (WSService, error) {
 		return WSService{}, fmt.Errorf("WS_API_URL must be an http(s) URL")
 	}
 	return cfg, nil
-}
-
-// intEnv reads an integer variable, or returns def when it is unset.
-func intEnv(name string, def int) (int, error) {
-	raw := strings.TrimSpace(os.Getenv(name))
-	if raw == "" {
-		return def, nil
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil {
-		return 0, fmt.Errorf("%s must be an integer", name)
-	}
-	return n, nil
 }
