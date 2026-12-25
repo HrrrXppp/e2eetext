@@ -28,7 +28,9 @@ WS_IMAGE="${ECR_REGISTRY}/e2eetext-ws:${IMAGE_TAG}"
 
 # The WebSocket service image (#178) needs its ECR repo from terraform/envs/shared.
 # Fail before building anything when it is missing, so a release never ships half its images.
-if ! aws ecr describe-repositories --repository-names e2eetext-ws --region "$AWS_REGION" >/dev/null 2>&1; then
+# The GitHub Actions push role can call DescribeImages on its repositories, not
+# DescribeRepositories, so this check uses the permission that role already has.
+if ! aws ecr describe-images --repository-name e2eetext-ws --region "$AWS_REGION" --max-items 1 >/dev/null; then
   echo "error: ECR repository e2eetext-ws does not exist or cannot be read (apply terraform/envs/shared)." >&2
   exit 1
 fi
