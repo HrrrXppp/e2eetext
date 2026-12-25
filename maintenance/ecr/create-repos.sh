@@ -11,7 +11,7 @@ echo "Logging in to ECR: $ECR_REGISTRY"
 aws ecr get-login-password --region "$AWS_REGION" \
   | docker login --username AWS --password-stdin "$ECR_REGISTRY"
 
-for repo in e2eetext-server e2eetext-client; do
+for repo in e2eetext-server e2eetext-client e2eetext-ws; do
   if aws ecr describe-repositories --repository-names "$repo" --region "$AWS_REGION" >/dev/null 2>&1; then
     echo "Repository exists: $repo"
   else
