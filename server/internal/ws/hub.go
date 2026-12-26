@@ -15,6 +15,9 @@ type Hub struct {
 	// total mirrors the number of registered connections so ConnectionCount
 	// can read it without taking mu.
 	total atomic.Int64
+
+	// delivered counts frames written to sockets.
+	delivered atomic.Int64
 }
 
 func NewHub() *Hub {
@@ -94,5 +97,12 @@ func (h *Hub) Deliver(userID string, frame []byte) int {
 			delivered++
 		}
 	}
+	h.delivered.Add(int64(delivered))
 	return delivered
+}
+
+// FramesDelivered returns the total number of frames written to sockets since
+// the process started.
+func (h *Hub) FramesDelivered() int64 {
+	return h.delivered.Load()
 }

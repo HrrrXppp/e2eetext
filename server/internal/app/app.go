@@ -9,6 +9,7 @@ import (
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatch"
+	"github.com/aws/aws-sdk-go-v2/service/sns"
 	"github.com/ekhrunov/messenger/server/internal/config"
 	"github.com/ekhrunov/messenger/server/internal/handler"
 	"github.com/ekhrunov/messenger/server/internal/metrics"
@@ -22,6 +23,16 @@ import (
 type App struct {
 	handler http.Handler
 	db      *sql.DB
+	// events is the SNS publisher, nil unless EVENTS_TOPIC_ARN is set.
+	events *ws.SNSPublisher
+}
+
+// Close drains events still queued for SNS. Call it after the HTTP server has
+// stopped.
+func (a *App) Close() {
+	if a.events != nil {
+		a.events.Close()
+	}
 }
 
 // New wires the application. Background workers (the optional CloudWatch
@@ -38,6 +49,19 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, db *sql.DB
 	e2eeService := service.NewE2EEService(e2eeRepo, chatRepo, userRepo, oidcProviderRepo)
 	messageService := service.NewMessageService(messageRepo, chatRepo, userRepo, oidcProviderRepo)
 	hub := ws.NewHub()
+	// Dual publish (#178 step 3): with EVENTS_TOPIC_ARN set, every event goes to
+	// the in-process hub and to SNS for the separate WebSocket service.
+	var events ws.EventPublisher = hub
+	var snsPublisher *ws.SNSPublisher
+	if cfg.EventsTopicARN != "" {
+		awsCfg, err := awsconfig.LoadDefaultConfig(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("load aws config for events: %w", err)
+		}
+		snsPublisher = ws.NewSNSPublisher(sns.NewFromConfig(awsCfg), cfg.EventsTopicARN, nodeRegistry.ID, cfg.EventPublisher, logger)
+		events = ws.MultiPublisher{hub, snsPublisher}
+		logger.Info("realtime events also published to sns", "topic", cfg.EventsTopicARN)
+	}
 	requireAuth := middleware.RequireAuth(authService)
 
 	// Rate limits by route class (see config.RateLimits for the defaults).
@@ -77,7 +101,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, db *sql.DB
 	mux.Handle("GET /api/v1/user/{nodeId}/{localId}", requireAuth(defaultLimit(http.HandlerFunc(userHandler.GetByID))))
 	mux.Handle("PATCH /api/v1/user/{nodeId}/{localId}", requireAuth(defaultLimit(http.HandlerFunc(userHandler.Update))))
 
-	chatHandler := handler.NewChatHandler(chatService, e2eeService, hub, nodeRegistry)
+	chatHandler := handler.NewChatHandler(chatService, e2eeService, events, nodeRegistry)
 	mux.Handle("GET /api/v1/chat", requireAuth(defaultLimit(http.HandlerFunc(chatHandler.List))))
 	mux.Handle("POST /api/v1/chat", requireAuth(defaultLimit(http.HandlerFunc(chatHandler.Create))))
 	mux.Handle("GET /api/v1/chat/{nodeId}/{localId}/members", requireAuth(defaultLimit(http.HandlerFunc(chatHandler.ListMembers))))
@@ -90,7 +114,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, db *sql.DB
 	mux.Handle("GET /api/v1/chat/{nodeId}/{localId}/key-wraps", requireAuth(defaultLimit(http.HandlerFunc(e2eeHandler.ListKeyWraps))))
 	mux.Handle("POST /api/v1/chat/{nodeId}/{localId}/key-wraps", requireAuth(defaultLimit(http.HandlerFunc(e2eeHandler.AddKeyVersion))))
 
-	messageHandler := handler.NewMessageHandler(messageService, chatRepo, hub, nodeRegistry)
+	messageHandler := handler.NewMessageHandler(messageService, chatRepo, events, nodeRegistry)
 	mux.Handle("GET /api/v1/message", requireAuth(messageLimit(http.HandlerFunc(messageHandler.List))))
 	mux.Handle("POST /api/v1/message", requireAuth(messageLimit(http.HandlerFunc(messageHandler.Create))))
 	mux.Handle("PATCH /api/v1/message/{nodeId}/{localId}", requireAuth(messageLimit(http.HandlerFunc(messageHandler.Update))))
@@ -105,7 +129,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, db *sql.DB
 
 	root := middleware.Logging(logger)(mux)
 
-	application := &App{handler: root, db: db}
+	application := &App{handler: root, db: db, events: snsPublisher}
 
 	if cfg.Metrics.Enabled() {
 		awsCfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.Metrics.Region))
@@ -122,6 +146,11 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, db *sql.DB
 			metrics.DefaultInterval,
 			logger,
 		)
+		publisher.AddCounter(metrics.MetricFramesDelivered, hub.FramesDelivered)
+		if snsPublisher != nil {
+			publisher.AddCounter(metrics.MetricEventsPublished, snsPublisher.Published)
+			publisher.AddCounter(metrics.MetricEventsFailed, snsPublisher.Failed)
+		}
 		go publisher.Run(ctx)
 	}
 

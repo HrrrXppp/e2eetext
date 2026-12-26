@@ -68,3 +68,21 @@ func TestRunPublishesImmediatelyAndStopsOnCancel(t *testing.T) {
 		t.Fatal("Run did not stop after cancel")
 	}
 }
+
+func TestCountersPublishIncreasePerInterval(t *testing.T) {
+	var total int64 = 10
+	p := newTestPublisher(&fakeCW{}, "dev", 0)
+	p.AddCounter(MetricFramesDelivered, func() int64 { return total })
+
+	total = 14
+	first := p.input(time.Unix(0, 0))
+	total = 15
+	second := p.input(time.Unix(60, 0))
+
+	if len(first.MetricData) != 2 || *first.MetricData[1].MetricName != MetricFramesDelivered || *first.MetricData[1].Value != 4 {
+		t.Fatalf("first datum = %+v", first.MetricData)
+	}
+	if *second.MetricData[1].Value != 1 {
+		t.Fatalf("second value = %v, want 1", *second.MetricData[1].Value)
+	}
+}
