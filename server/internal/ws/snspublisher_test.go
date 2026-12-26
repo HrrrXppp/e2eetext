@@ -97,3 +97,42 @@ func TestTruncateUnreadKeepsNewestChats(t *testing.T) {
 		t.Fatalf("newest chat must be kept first, got %+v", got[0])
 	}
 }
+
+type recordingPublisher struct{ calls []string }
+
+func (r *recordingPublisher) NotifyChatUnread(string, ChatUnreadEvent) {
+	r.calls = append(r.calls, "unread")
+}
+func (r *recordingPublisher) NotifyChatAdded(string, ChatAddedEvent) {
+	r.calls = append(r.calls, "added")
+}
+func (r *recordingPublisher) NotifyChatRemoved(string, ChatRemovedEvent) {
+	r.calls = append(r.calls, "removed")
+}
+
+func TestMultiPublisherFansOutToEveryPublisher(t *testing.T) {
+	a, b := &recordingPublisher{}, &recordingPublisher{}
+	m := MultiPublisher{a, b}
+
+	m.NotifyChatUnread("u", ChatUnreadEvent{})
+	m.NotifyChatAdded("u", ChatAddedEvent{})
+	m.NotifyChatRemoved("u", ChatRemovedEvent{})
+
+	want := []string{"unread", "added", "removed"}
+	for _, r := range []*recordingPublisher{a, b} {
+		if len(r.calls) != 3 || r.calls[0] != want[0] || r.calls[1] != want[1] || r.calls[2] != want[2] {
+			t.Fatalf("calls = %v, want %v", r.calls, want)
+		}
+	}
+}
+
+func TestSNSPublisherCountsPublishedAndFailed(t *testing.T) {
+	p := NewSNSPublisher(&fakeSNS{}, "arn:topic", "node-1", config.DefaultEventPublisher(), discardLogger())
+	p.NotifyChatAdded("u", ChatAddedEvent{Type: EventTypeChatAdded, ChatID: "c1"})
+	p.Close()
+	p.NotifyChatAdded("u", ChatAddedEvent{Type: EventTypeChatAdded, ChatID: "c2"}) // dropped: closed
+
+	if p.Published() != 1 || p.Failed() != 1 {
+		t.Fatalf("published=%d failed=%d, want 1 and 1", p.Published(), p.Failed())
+	}
+}

@@ -79,10 +79,12 @@ func run(logger *slog.Logger) error {
 
 	if cfg.Metrics.Enabled() {
 		logger.Info("cloudwatch metrics enabled", "namespace", cfg.Metrics.Namespace, "environment", cfg.Metrics.Environment)
-		go metrics.NewPublisher(
+		publisher := metrics.NewPublisher(
 			cloudwatch.NewFromConfig(awsCfg), cfg.Metrics.Namespace, cfg.Metrics.Environment,
 			instanceID, hub.ConnectionCount, metrics.DefaultInterval, logger,
-		).Run(ctx)
+		)
+		publisher.AddCounter(metrics.MetricFramesDelivered, hub.FramesDelivered)
+		go publisher.Run(ctx)
 	}
 
 	server := &http.Server{

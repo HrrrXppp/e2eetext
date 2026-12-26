@@ -30,10 +30,24 @@ export type ChatRemovedEvent = {
   chatId: string;
 };
 
+// Opt-in flag for the separate WebSocket service (#178). Set it in the browser
+// with localStorage.setItem("messenger_ws_service", "1"); it only has an effect
+// when the build sets VITE_WS_SERVICE_ORIGIN (for example wss://ws.example.com).
+export const WS_SERVICE_FLAG_KEY = "messenger_ws_service";
+
+function wsServiceOrigin(): string | null {
+  const origin = import.meta.env.VITE_WS_SERVICE_ORIGIN?.trim().replace(/\/+$/, "");
+  if (!origin || localStorage.getItem(WS_SERVICE_FLAG_KEY) !== "1") {
+    return null;
+  }
+  return origin;
+}
+
 export function buildChatWebSocketURL(token: string): string {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const origin = wsServiceOrigin() ?? `${protocol}//${window.location.host}`;
   const params = new URLSearchParams({ token });
-  return `${protocol}//${window.location.host}${API_V1}/ws?${params.toString()}`;
+  return `${origin}${API_V1}/ws?${params.toString()}`;
 }
 
 export function buildHeartbeatMessage(): string {

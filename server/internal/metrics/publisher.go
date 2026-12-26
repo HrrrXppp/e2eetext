@@ -18,6 +18,13 @@ const (
 	// total is SUM across the NodeId dimension.
 	MetricWebSocketConnections = "WebSocketConnections"
 
+	// Realtime event counters (per interval, per node). During the dual
+	// publish phase of #178 the API reports the first three and the WebSocket
+	// service reports FramesDelivered, so the two paths can be compared.
+	MetricEventsPublished = "RealtimeEventsPublished"
+	MetricEventsFailed    = "RealtimeEventsFailed"
+	MetricFramesDelivered = "RealtimeFramesDelivered"
+
 	// DefaultInterval is the publish resolution (1 minute).
 	DefaultInterval = time.Minute
 
@@ -38,6 +45,21 @@ type Publisher struct {
 	count       func() int
 	interval    time.Duration
 	logger      *slog.Logger
+	counters    []*counter
+}
+
+// counter is a monotonically increasing total published as its increase per
+// interval.
+type counter struct {
+	name  string
+	total func() int64
+	last  int64
+}
+
+// AddCounter publishes the increase of total since the previous publish under
+// name. Call it before Run.
+func (p *Publisher) AddCounter(name string, total func() int64) {
+	p.counters = append(p.counters, &counter{name: name, total: total, last: total()})
 }
 
 // NewPublisher builds a Publisher. count returns the current number of
@@ -87,14 +109,23 @@ func (p *Publisher) input(now time.Time) *cloudwatch.PutMetricDataInput {
 	if p.environment != "" {
 		dims = append([]types.Dimension{{Name: aws.String("Environment"), Value: aws.String(p.environment)}}, dims...)
 	}
-	return &cloudwatch.PutMetricDataInput{
-		Namespace: aws.String(p.namespace),
-		MetricData: []types.MetricDatum{{
-			MetricName: aws.String(MetricWebSocketConnections),
+	data := []types.MetricDatum{{
+		MetricName: aws.String(MetricWebSocketConnections),
+		Dimensions: dims,
+		Timestamp:  aws.Time(now),
+		Unit:       types.StandardUnitCount,
+		Value:      aws.Float64(float64(p.count())),
+	}}
+	for _, c := range p.counters {
+		total := c.total()
+		data = append(data, types.MetricDatum{
+			MetricName: aws.String(c.name),
 			Dimensions: dims,
 			Timestamp:  aws.Time(now),
 			Unit:       types.StandardUnitCount,
-			Value:      aws.Float64(float64(p.count())),
-		}},
+			Value:      aws.Float64(float64(total - c.last)),
+		})
+		c.last = total
 	}
+	return &cloudwatch.PutMetricDataInput{Namespace: aws.String(p.namespace), MetricData: data}
 }

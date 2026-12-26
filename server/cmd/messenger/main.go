@@ -87,4 +87,5 @@ func main() {
 		logger.Error("shutdown failed", "err", err)
 		os.Exit(1)
 	}
+	application.Close()
 }

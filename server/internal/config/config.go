@@ -41,6 +41,9 @@ type Config struct {
 	Metrics          MetricsConfig
 	Sitemap          SitemapConfig
 	EventPublisher   EventPublisher
+	// EventsTopicARN is the SNS topic for realtime events (EVENTS_TOPIC_ARN).
+	// Empty keeps events in-process only; set, the API publishes to both.
+	EventsTopicARN string
 }
 
 // SitemapConfig is the public host list and the pages a sitemap may name.
@@ -228,6 +231,7 @@ func Load() (Config, error) {
 	return Config{
 		Addr:             addr,
 		EventPublisher:   eventPublisher,
+		EventsTopicARN:   strings.TrimSpace(os.Getenv("EVENTS_TOPIC_ARN")),
 		DatabaseURL:      databaseURL,
 		OAuthCredentials: oauthCredentials,
 		RateLimits:       normalizeRateLimits(fileCfg.RateLimits),

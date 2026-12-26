@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -39,6 +40,9 @@ type SNSPublisher struct {
 	timeout  time.Duration
 	maxFrame int
 	workers  int
+
+	published atomic.Int64
+	failed    atomic.Int64
 
 	mu     sync.RWMutex // guards closed and sends on jobs
 	closed bool
@@ -116,12 +120,14 @@ func (p *SNSPublisher) enqueue(userID, eventType string, frame any) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	if p.closed {
+		p.failed.Add(1)
 		p.logger.Error("realtime publisher closed, event dropped", "type", eventType, "event_id", eventID)
 		return
 	}
 	select {
 	case p.jobs <- job:
 	default:
+		p.failed.Add(1)
 		p.logger.Error("realtime publish buffer full, event dropped", "type", eventType, "event_id", eventID)
 	}
 }
@@ -153,9 +159,19 @@ func (p *SNSPublisher) publish(envelope Envelope) {
 		},
 	})
 	if err != nil {
+		p.failed.Add(1)
 		p.logger.Error("publish realtime event failed", "type", envelope.Type, "event_id", envelope.EventID, "err", err)
+		return
 	}
+	p.published.Add(1)
 }
+
+// Published returns how many events SNS accepted since the process started.
+func (p *SNSPublisher) Published() int64 { return p.published.Load() }
+
+// Failed returns how many events were dropped or rejected by SNS since the
+// process started.
+func (p *SNSPublisher) Failed() int64 { return p.failed.Load() }
 
 // truncateUnread keeps the most recently updated chats whose frame fits in
 // limit bytes. Clients resync the full list through REST on reconnect.
