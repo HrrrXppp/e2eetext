@@ -11,11 +11,17 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 ## [NEXT RELEASE]
 
+## [0.5.14](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-27
+
 ### Added
 
 #### Server
 
 - Separate WebSocket service, step 3 of #178: with `EVENTS_TOPIC_ARN` set the API publishes every realtime event to the in-process hub and to SNS (`ws.MultiPublisher`); unset keeps the old behavior. New CloudWatch counters `RealtimeFramesDelivered`, `RealtimeEventsPublished` and `RealtimeEventsFailed` (per-minute increase per node) to compare the two paths. The API drains queued SNS events on shutdown.
+
+#### Tooling & deployment
+
+- Dig and prod deployed version pins are `v0.5.14`
 
 ## [0.5.13](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-25
 
