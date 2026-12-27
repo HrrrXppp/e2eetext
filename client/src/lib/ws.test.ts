@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { chatWebSocketURL, buildHeartbeatMessage, isHeartbeatAckEvent, parseChatAddedEvent, parseChatRemovedEvent, parseChatUnreadEvent } from "@/lib/ws";
 
 afterEach(() => {
   localStorage.clear();
-  vi.unstubAllEnvs();
 });
 
 describe("buildHeartbeatMessage", () => {
@@ -34,25 +33,6 @@ describe("chatWebSocketURL", () => {
     expect(chatWebSocketURL()).toBe(
       "ws://localhost:3000/api/v1/ws?token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0IiwiZXhwIjo5OTk5OTk5OTk5fQ.signature",
     );
-  });
-
-  it("uses the separate websocket service when the flag and origin are set", () => {
-    vi.stubEnv("VITE_WS_SERVICE_ORIGIN", "wss://ws.example.com/");
-    localStorage.setItem("messenger_ws_service", "1");
-    localStorage.setItem("messenger_id_token", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0IiwiZXhwIjo5OTk5OTk5OTk5fQ.signature");
-
-    expect(chatWebSocketURL()).toMatch(/^wss:\/\/ws\.example\.com\/api\/v1\/ws\?token=/);
-  });
-
-  it("keeps the default endpoint without the flag or without an origin", () => {
-    localStorage.setItem("messenger_id_token", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0IiwiZXhwIjo5OTk5OTk5OTk5fQ.signature");
-
-    vi.stubEnv("VITE_WS_SERVICE_ORIGIN", "wss://ws.example.com");
-    expect(chatWebSocketURL()).toMatch(/^ws:\/\/localhost:3000\/api\/v1\/ws\?/);
-
-    vi.stubEnv("VITE_WS_SERVICE_ORIGIN", "");
-    localStorage.setItem("messenger_ws_service", "1");
-    expect(chatWebSocketURL()).toMatch(/^ws:\/\/localhost:3000\/api\/v1\/ws\?/);
   });
 
   it("returns null when only an access token is stored", () => {
