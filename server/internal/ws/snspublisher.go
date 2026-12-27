@@ -100,11 +100,13 @@ func (p *SNSPublisher) NotifyChatRemoved(userID string, event ChatRemovedEvent) 
 func (p *SNSPublisher) enqueue(userID, eventType string, frame any) {
 	data, err := json.Marshal(frame)
 	if err != nil {
+		p.failed.Add(1)
 		p.logger.Warn("encode realtime event failed", "type", eventType, "err", err)
 		return
 	}
 	eventID, err := newEventID()
 	if err != nil {
+		p.failed.Add(1)
 		p.logger.Warn("generate realtime event id failed", "type", eventType, "err", err)
 		return
 	}
@@ -142,6 +144,7 @@ func (p *SNSPublisher) work() {
 func (p *SNSPublisher) publish(envelope Envelope) {
 	body, err := json.Marshal(envelope)
 	if err != nil {
+		p.failed.Add(1)
 		p.logger.Warn("encode realtime envelope failed", "event_id", envelope.EventID, "err", err)
 		return
 	}
