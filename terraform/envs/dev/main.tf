@@ -79,6 +79,9 @@ module "ec2" {
   admin_ssh_cidr_blocks = var.admin_ssh_cidr_blocks
   key_name              = var.key_name
 
+  # #178 step 4: CloudFront may reach the WS container's port.
+  ws_service_port = var.ws_service_port
+
   # Live SGs stay imported; IAM instance profile + boot deploy are owned by
   # Terraform (defaults true) so dig pull/start is not a manual host step.
   security_group_ids          = local.ec2_security_group_ids
@@ -106,8 +109,8 @@ module "ec2" {
 
 # --- Separate WebSocket service events (#178, step 2) ---
 # SNS topic plus IAM for the API (publish) and the WS container (queues,
-# subscribe). The WS container shares the API host. CloudFront does not
-# route to it yet.
+# subscribe). The WS container shares the API host. CloudFront routes
+# /api/v1/ws to it when var.ws_service_enabled is true (static_site.tf).
 module "ws_events" {
   source = "../../modules/ws-events"
 
