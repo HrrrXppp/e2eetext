@@ -114,3 +114,7 @@
 # rds_max_allocated_storage, rds_ca_cert_identifier,
 # rds_monitoring_interval, rds_monitoring_role_arn,
 # rds_performance_insights_enabled, rds_enabled_cloudwatch_logs_exports.
+
+# Route CloudFront /api/v1/ws to the separate WebSocket service (#178 step 4).
+# Deploy the ws container first; set back to false to roll back.
+# ws_service_enabled = true

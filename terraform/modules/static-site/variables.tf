@@ -46,6 +46,24 @@ variable "server_origin_http_port" {
   default     = 8081
 }
 
+variable "ws_origin_domain" {
+  description = "Public DNS name of the host that runs the separate WebSocket service (#178). When set, CloudFront forwards ws_path_patterns to it on ws_origin_http_port instead of to the server origin. Empty (default) keeps the WebSocket on the server origin, which is also the rollback."
+  type        = string
+  default     = ""
+}
+
+variable "ws_origin_http_port" {
+  description = "HTTP port of the WebSocket service on ws_origin_domain."
+  type        = number
+  default     = 8082
+}
+
+variable "ws_path_patterns" {
+  description = "CloudFront path patterns routed to the WebSocket service when ws_origin_domain is set. They must also be covered by server_path_patterns and are matched first."
+  type        = list(string)
+  default     = ["/api/v1/ws"]
+}
+
 variable "server_path_patterns" {
   description = "CloudFront path patterns forwarded to the EC2 origin with caching disabled (for example /api/*, /health, /sitemap.xml, /robots.txt). Every other path is served from S3."
   type        = list(string)

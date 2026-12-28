@@ -642,3 +642,15 @@ variable "static_site_certificate_arn" {
   type        = string
   default     = ""
 }
+
+variable "ws_service_enabled" {
+  description = "Route the CloudFront WebSocket path (/api/v1/ws) to the separate WebSocket service on the instance (#178 step 4). Deploy the ws container first (EVENTS_TOPIC_ARN and WS_QUEUE_PREFIX in the instance env). Rollback: set false and apply."
+  type        = bool
+  default     = false
+}
+
+variable "ws_service_port" {
+  description = "Host port of the WebSocket service container (docker-compose publishes 8082)."
+  type        = number
+  default     = 8082
+}

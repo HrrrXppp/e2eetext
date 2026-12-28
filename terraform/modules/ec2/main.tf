@@ -82,6 +82,18 @@ resource "aws_security_group" "from_cloudfront" {
     prefix_list_ids = [one(data.aws_ec2_managed_prefix_lists.cloudfront_origin.ids)]
   }
 
+  dynamic "ingress" {
+    for_each = var.ws_service_port != 0 ? [var.ws_service_port] : []
+
+    content {
+      description     = "WebSocket service from CloudFront"
+      from_port       = ingress.value
+      to_port         = ingress.value
+      protocol        = "tcp"
+      prefix_list_ids = [one(data.aws_ec2_managed_prefix_lists.cloudfront_origin.ids)]
+    }
+  }
+
   egress {
     from_port   = 0
     to_port     = 0

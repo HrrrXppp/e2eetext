@@ -7,6 +7,8 @@
 locals {
   s3_origin_id     = "s3-client"
   server_origin_id = "ec2-server"
+  ws_origin_id     = "ec2-ws"
+  ws_enabled       = var.ws_origin_domain != ""
 
   # Each public name also gets a www name on the certificate. A request for
   # www.example.com redirects to https://example.com. One viewer-request
@@ -313,6 +315,30 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
+  # Separate WebSocket service (#178). Same instance, its own port.
+  dynamic "origin" {
+    for_each = local.ws_enabled ? [1] : []
+
+    content {
+      origin_id   = local.ws_origin_id
+      domain_name = var.ws_origin_domain
+
+      custom_header {
+        name  = "X-Forwarded-Proto"
+        value = "https"
+      }
+
+      custom_origin_config {
+        http_port                = var.ws_origin_http_port
+        https_port               = 443
+        origin_protocol_policy   = "http-only"
+        origin_ssl_protocols     = ["TLSv1.2"]
+        origin_read_timeout      = 60
+        origin_keepalive_timeout = 60
+      }
+    }
+  }
+
   default_cache_behavior {
     target_origin_id           = local.s3_origin_id
     viewer_protocol_policy     = "redirect-to-https"
@@ -345,6 +371,31 @@ resource "aws_cloudfront_distribution" "this" {
       content {
         event_type   = "viewer-request"
         function_arn = function_association.value.arn
+      }
+    }
+  }
+
+  # WebSocket upgrade -> the WS service. Listed before the server patterns:
+  # CloudFront uses the first matching behavior in order.
+  dynamic "ordered_cache_behavior" {
+    for_each = local.ws_enabled ? var.ws_path_patterns : []
+
+    content {
+      path_pattern             = ordered_cache_behavior.value
+      target_origin_id         = local.ws_origin_id
+      viewer_protocol_policy   = "redirect-to-https"
+      allowed_methods          = local.alb_methods
+      cached_methods           = ["GET", "HEAD"]
+      compress                 = false
+      cache_policy_id          = local.cache_policy_disabled
+      origin_request_policy_id = local.origin_request_policy_all
+
+      dynamic "function_association" {
+        for_each = aws_cloudfront_function.apex_redirect
+        content {
+          event_type   = "viewer-request"
+          function_arn = function_association.value.arn
+        }
       }
     }
   }

@@ -54,6 +54,13 @@ require_env() {
   fi
 
   echo "Using IMAGE_TAG=$IMAGE_TAG"
+
+  # #178: start the separate WebSocket service only when its topic and queue
+  # prefix are configured. Otherwise the stack is exactly the server container.
+  if [[ -n "${EVENTS_TOPIC_ARN:-}" && -n "${WS_QUEUE_PREFIX:-}" ]]; then
+    export COMPOSE_PROFILES="${COMPOSE_PROFILES:+$COMPOSE_PROFILES,}ws"
+    echo "WebSocket service enabled (profile ws)"
+  fi
 }
 
 preflight() {
@@ -102,6 +109,25 @@ show_server_logs() {
   echo ""
   echo "=== container status ==="
   compose ps -a || true
+}
+
+wait_for_ws() {
+  local attempts=24
+  local i id health
+
+  id="$(compose ps -q ws || true)"
+  [[ -z "$id" ]] && return 0
+  for ((i = 1; i <= attempts; i++)); do
+    health="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id")"
+    if [[ "$health" == "healthy" ]]; then
+      echo "WebSocket service is ready."
+      return 0
+    fi
+    sleep 5
+  done
+  echo "WebSocket service did not become ready (CloudFront only routes to it when Terraform enables ws_service_enabled)." >&2
+  compose logs --no-color --tail=80 ws || true
+  return 1
 }
 
 wait_for_server() {
@@ -162,6 +188,10 @@ if ! wait_for_server; then
   echo "  2. RDS security group — allow TCP 5432 from this EC2 security group"
   echo "  3. maintenance/ec2/config/config.json — valid OAuth JSON"
   echo "  4. ECR image — build with DOCKER_PLATFORM=linux/amd64 on Apple Silicon"
+  exit 1
+fi
+
+if ! wait_for_ws; then
   exit 1
 fi
 
