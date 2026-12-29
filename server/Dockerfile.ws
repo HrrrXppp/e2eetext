@@ -23,6 +23,6 @@ COPY --from=build /out/ws /usr/local/bin/ws
 
 USER appuser
 
-EXPOSE 8081
+EXPOSE 8082
 
 ENTRYPOINT ["/usr/local/bin/ws"]
