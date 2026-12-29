@@ -112,7 +112,8 @@ show_server_logs() {
 }
 
 wait_for_ws() {
-  local attempts=24
+  # 48 x 5 s = 240 s: covers the 60 s container start period plus a slow first SQS subscribe.
+  local attempts=48
   local i id health
 
   id="$(compose ps -q ws || true)"
