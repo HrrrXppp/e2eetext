@@ -78,6 +78,9 @@ module "ec2" {
   admin_ssh_cidr_blocks = var.admin_ssh_cidr_blocks
   key_name              = var.key_name
 
+  # #178: CloudFront may reach the WS container's port.
+  ws_service_port = var.ws_service_port
+
   security_group_ids          = var.ec2_security_group_ids
   create_iam_instance_profile = var.create_ec2_iam_instance_profile
 
@@ -97,6 +100,20 @@ module "ec2" {
   # Read from the module (not the local) so the group exists before the
   # instance role policy and the SSM association that use it.
   log_group_name = var.server_logs_enabled ? module.server_logs[0].log_group_name : ""
+
+  tags = var.tags
+}
+
+# --- Separate WebSocket service events (#178, prod enablement) ---
+# SNS topic plus IAM for the API (publish) and the WS container (queues,
+# subscribe). The WS container shares the API host. CloudFront routes
+# /api/v1/ws to it when var.ws_service_enabled is true (static_site.tf).
+module "ws_events" {
+  source = "../../modules/ws-events"
+
+  environment        = "prod"
+  queue_prefix       = "e2eetext-prod-ws-"
+  instance_role_name = var.create_ec2_iam_instance_profile ? var.ec2_iam_role_name : ""
 
   tags = var.tags
 }

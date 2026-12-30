@@ -33,6 +33,10 @@ module "static_site" {
   server_origin_domain = module.ec2.public_dns
   server_path_patterns = local.static_site_server_path_patterns
 
+  # #178: the WebSocket path goes to the WS service when enabled.
+  ws_origin_domain    = var.ws_service_enabled ? module.ec2.public_dns : ""
+  ws_origin_http_port = var.ws_service_port
+
   depends_on = [module.ec2]
 
   tags = var.tags
