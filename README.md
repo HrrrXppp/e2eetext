@@ -510,7 +510,7 @@ Browser → CloudFront (HTTPS)
            RDS PostgreSQL
 ```
 
-CloudFront sets `X-Forwarded-Proto: https` on the origin request. The server uses that header and the forwarded `Host` for OAuth redirects. The hop from CloudFront to the instance is HTTP, and port 8081 accepts traffic only from CloudFront's origin-facing addresses.
+CloudFront sets a custom `X-Forwarded-Proto: https` origin header and also forwards `CloudFront-Forwarded-Proto` (origin request policy `Managed-AllViewerAndCloudFrontHeaders-2022-06`). The server uses `X-Forwarded-Proto` when present, otherwise `CloudFront-Forwarded-Proto`, plus the forwarded `Host`, for OAuth redirects and `Secure` cookies. The hop from CloudFront to the instance is HTTP, and port 8081 accepts traffic only from CloudFront's origin-facing addresses.
 
 ### 1. Create RDS PostgreSQL
 
