@@ -155,7 +155,7 @@ variable "boot_deploy_start_now" {
 }
 
 variable "ws_service_port" {
-  description = "Host port of the separate WebSocket service (#178). When non-zero the CloudFront-only security group also allows this TCP port from the CloudFront origin-facing prefix list. 0 (default) opens nothing."
+  description = "Host port of the separate WebSocket service (#178). When non-zero a second CloudFront-only security group allows this TCP port from the CloudFront origin-facing prefix list. A second prefix-list rule does not fit in the 8081 group under the default 60-rule quota. 0 (default) opens nothing."
   type        = number
   default     = 0
 }
