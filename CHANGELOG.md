@@ -22,6 +22,11 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 #### Tooling & deployment
 
 - Dev Terraform no longer adds TCP 8082 to `dev-ec2-cf-origin`. That group's CloudFront prefix-list rule already uses 52 of the 60 inbound-rule slots, so apply failed with `RulesPerSecurityGroupLimitExceeded`. Port 8082 is opened on a second group, `<name>-cf-origin-ws`.
+- CloudFront now forwards `CloudFront-Forwarded-Proto` to the origin (origin request policy `Managed-AllViewerAndCloudFrontHeaders-2022-06` on the API and WebSocket behaviors). Rollout needs both a server image containing the Go change and a `terraform apply` on dev and prod.
+
+#### Server
+
+- OAuth callback URLs and `Secure` cookies fall back to `CloudFront-Forwarded-Proto` when `X-Forwarded-Proto` is absent, so Google login behind CloudFront sends an `https://` callback instead of `http://` (#185). `X-Forwarded-Proto` still takes precedence.
 
 ## [0.5.14](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-27
 
