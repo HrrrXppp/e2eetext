@@ -59,6 +59,12 @@ resource "aws_security_group" "this" {
 # the rules-per-group quota) is not added to launch-wizard-2 or the
 # module-created group, which already have their own rules.
 #
+# The CloudFront origin-facing prefix list currently has 52 entries, and
+# the inbound-rules quota is 60. One prefix-list reference fits; a second
+# rule on the same group for the WS port does not
+# (RulesPerSecurityGroupLimitExceeded). Port 8082 therefore lives on its
+# own CloudFront group, attached beside this one.
+#
 # The plural data source only calls DescribeManagedPrefixLists, which the
 # plan role's ec2:Describe* covers. The singular data source also calls
 # GetManagedPrefixListEntries, and that action is not in the plan policy.
@@ -82,16 +88,31 @@ resource "aws_security_group" "from_cloudfront" {
     prefix_list_ids = [one(data.aws_ec2_managed_prefix_lists.cloudfront_origin.ids)]
   }
 
-  dynamic "ingress" {
-    for_each = var.ws_service_port != 0 ? [var.ws_service_port] : []
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
 
-    content {
-      description     = "WebSocket service from CloudFront"
-      from_port       = ingress.value
-      to_port         = ingress.value
-      protocol        = "tcp"
-      prefix_list_ids = [one(data.aws_ec2_managed_prefix_lists.cloudfront_origin.ids)]
-    }
+  tags = var.tags
+}
+
+# Own group: a second CloudFront prefix-list rule does not fit in
+# from_cloudfront under the default 60-rule quota.
+resource "aws_security_group" "from_cloudfront_ws" {
+  count = var.ws_service_port != 0 ? 1 : 0
+
+  name        = "${var.name != "" ? var.name : var.security_group_name}-cf-origin-ws"
+  description = "WebSocket service port from CloudFront origin-facing addresses only"
+  vpc_id      = var.vpc_id
+
+  ingress {
+    description     = "WebSocket service from CloudFront"
+    from_port       = var.ws_service_port
+    to_port         = var.ws_service_port
+    protocol        = "tcp"
+    prefix_list_ids = [one(data.aws_ec2_managed_prefix_lists.cloudfront_origin.ids)]
   }
 
   egress {
@@ -204,12 +225,16 @@ resource "aws_iam_instance_profile" "this" {
 }
 
 resource "aws_instance" "this" {
-  ami                    = var.ami_id
-  instance_type          = var.instance_type
-  subnet_id              = var.subnet_id
-  vpc_security_group_ids = concat(local.security_group_ids, [aws_security_group.from_cloudfront.id])
-  iam_instance_profile   = var.create_iam_instance_profile ? aws_iam_instance_profile.this[0].name : null
-  key_name               = var.key_name != "" ? var.key_name : null
+  ami           = var.ami_id
+  instance_type = var.instance_type
+  subnet_id     = var.subnet_id
+  vpc_security_group_ids = concat(
+    local.security_group_ids,
+    [aws_security_group.from_cloudfront.id],
+    aws_security_group.from_cloudfront_ws[*].id,
+  )
+  iam_instance_profile = var.create_iam_instance_profile ? aws_iam_instance_profile.this[0].name : null
+  key_name             = var.key_name != "" ? var.key_name : null
 
   # Greenfield only in practice: lifecycle ignore_changes below keeps
   # brownfield dig from replacing when this is later enabled. Live dig is

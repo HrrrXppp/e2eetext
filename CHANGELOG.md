@@ -17,6 +17,12 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 - Separate WebSocket service, step 4 of #178: `maintenance/ec2/docker-compose.yml` has a `ws` service (compose profile `ws`, host port 8082) that `deploy.sh` starts when `EVENTS_TOPIC_ARN` and `WS_QUEUE_PREFIX` are set. Dev Terraform has `ws_service_enabled` (default `false`) to route CloudFront `/api/v1/ws` to it; prod is unchanged. The instance checkout and env keys must be updated by hand before enabling it (see README).
 
+### Fixed
+
+#### Tooling & deployment
+
+- Dev Terraform no longer adds TCP 8082 to `dev-ec2-cf-origin`. That group's CloudFront prefix-list rule already uses 52 of the 60 inbound-rule slots, so apply failed with `RulesPerSecurityGroupLimitExceeded`. Port 8082 is opened on a second group, `<name>-cf-origin-ws`.
+
 ## [0.5.14](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-27
 
 ### Added
