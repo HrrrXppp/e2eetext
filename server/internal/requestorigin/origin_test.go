@@ -134,7 +134,8 @@ func TestPublicBaseURLAndIsHTTPSProtoHeaders(t *testing.T) {
 		{"cloudfront proto only https", "", "https", "https://dev.e2eetext.com", true},
 		{"cloudfront proto only http", "", "http", "http://dev.e2eetext.com", false},
 		{"cloudfront proto mixed case", "", " HTTPS ", "https://dev.e2eetext.com", true},
-		{"x-forwarded-proto wins", "http", "https", "http://dev.e2eetext.com", false},
+		{"cloudfront proto wins over x-forwarded-proto", "http", "https", "https://dev.e2eetext.com", true},
+		{"cloudfront proto http wins over x-forwarded-proto https", "https", "http", "http://dev.e2eetext.com", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
