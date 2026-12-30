@@ -121,3 +121,40 @@ func TestMatchesPublicOrigin_RejectsForeignOrigin(t *testing.T) {
 		t.Fatal("MatchesPublicOrigin() = true, want false for foreign origin")
 	}
 }
+
+func TestPublicBaseURLAndIsHTTPSProtoHeaders(t *testing.T) {
+	tests := []struct {
+		name      string
+		xfp, cfp  string
+		wantBase  string
+		wantHTTPS bool
+	}{
+		{"no headers", "", "", "http://dev.e2eetext.com", false},
+		{"x-forwarded-proto only", "https", "", "https://dev.e2eetext.com", true},
+		{"cloudfront proto only https", "", "https", "https://dev.e2eetext.com", true},
+		{"cloudfront proto only http", "", "http", "http://dev.e2eetext.com", false},
+		{"cloudfront proto mixed case", "", " HTTPS ", "https://dev.e2eetext.com", true},
+		{"x-forwarded-proto wins", "http", "https", "http://dev.e2eetext.com", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "/api/v1/auth/google/login", nil)
+			req.Host = "dev.e2eetext.com"
+			if tt.xfp != "" {
+				req.Header.Set("X-Forwarded-Proto", tt.xfp)
+			}
+			if tt.cfp != "" {
+				req.Header.Set("CloudFront-Forwarded-Proto", tt.cfp)
+			}
+			if got := PublicBaseURL(req); got != tt.wantBase {
+				t.Fatalf("PublicBaseURL() = %q, want %q", got, tt.wantBase)
+			}
+			if got := IsHTTPS(req); got != tt.wantHTTPS {
+				t.Fatalf("IsHTTPS() = %v, want %v", got, tt.wantHTTPS)
+			}
+			if got, want := OAuthCallbackURL(req, "google"), tt.wantBase+"/api/v1/auth/google/callback"; got != want {
+				t.Fatalf("OAuthCallbackURL() = %q, want %q", got, want)
+			}
+		})
+	}
+}

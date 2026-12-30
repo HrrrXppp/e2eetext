@@ -69,7 +69,9 @@ locals {
 
   # AWS managed policies (stable IDs).
   cache_policy_disabled     = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # Managed-CachingDisabled
-  origin_request_policy_all = "216adef6-5c7f-47e4-b989-5492eafa07d3" # Managed-AllViewer (forwards Host)
+  # Managed-AllViewerAndCloudFrontHeaders-2022-06: forwards Host and adds
+  # CloudFront-Forwarded-Proto so the origin can tell the viewer used HTTPS.
+  origin_request_policy_all = "33f36d7e-f396-46d9-90e0-52428a34d9dc"
 
   alb_methods = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
 }
