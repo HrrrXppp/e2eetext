@@ -68,7 +68,7 @@ locals {
   certificate_arn = var.certificate_arn != "" ? var.certificate_arn : aws_acm_certificate_validation.this[0].certificate_arn
 
   # AWS managed policies (stable IDs).
-  cache_policy_disabled     = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # Managed-CachingDisabled
+  cache_policy_disabled = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # Managed-CachingDisabled
   # Managed-AllViewerAndCloudFrontHeaders-2022-06: forwards Host and adds
   # CloudFront-Forwarded-Proto so the origin can tell the viewer used HTTPS.
   origin_request_policy_all = "33f36d7e-f396-46d9-90e0-52428a34d9dc"
