@@ -44,13 +44,14 @@ func ClientIP(r *http.Request) string {
 }
 
 func forwardedProto(r *http.Request) string {
-	if v := r.Header.Get("X-Forwarded-Proto"); v != "" {
-		return strings.ToLower(strings.TrimSpace(strings.Split(v, ",")[0]))
-	}
-	// CloudFront sets this to the viewer protocol when the origin request
-	// policy forwards it; it is the fallback when no X-Forwarded-Proto arrives.
+	// CloudFront is the TLS terminator and sets this to the viewer protocol
+	// when the origin request policy forwards it, so it is preferred over
+	// X-Forwarded-Proto (which CloudFront may not deliver to the origin).
 	if v := r.Header.Get("CloudFront-Forwarded-Proto"); v != "" {
 		return strings.ToLower(strings.TrimSpace(v))
+	}
+	if v := r.Header.Get("X-Forwarded-Proto"); v != "" {
+		return strings.ToLower(strings.TrimSpace(strings.Split(v, ",")[0]))
 	}
 	if r.TLS != nil {
 		return "https"

@@ -125,7 +125,7 @@ This is a generic OAuth2 client-authentication mechanism (not Apple-specific) �
 - Local dev: `http://localhost:5173/api/v1/auth/google/callback` (and `/api/v1/auth/apple/callback`)
 - Production: `https://app.example.com/api/v1/auth/google/callback` (and `/api/v1/auth/apple/callback`)
 
-OAuth callbacks are derived from `X-Forwarded-Host` and `X-Forwarded-Proto` on each request (the Vite dev proxy sets these in local dev; behind CloudFront the server falls back to `CloudFront-Forwarded-Proto` when `X-Forwarded-Proto` is absent). The callback route accepts both `GET` (the default 302-redirect flow, e.g. Google) and `POST` (required by providers using `response_mode=form_post`, e.g. Apple whenever name/email scopes are requested) at the same URL.
+OAuth callbacks are derived from `X-Forwarded-Host` and `X-Forwarded-Proto` on each request (the Vite dev proxy sets these in local dev; behind CloudFront the server prefers `CloudFront-Forwarded-Proto` and uses `X-Forwarded-Proto` when it is absent). The callback route accepts both `GET` (the default 302-redirect flow, e.g. Google) and `POST` (required by providers using `response_mode=form_post`, e.g. Apple whenever name/email scopes are requested) at the same URL.
 
 The server loads `.env` for runtime settings (`DATABASE_URL`, `CONFIG_PATH`, etc.) and the JSON file at `CONFIG_PATH` for OAuth secrets and the sitemap host and path lists.
 
@@ -510,7 +510,7 @@ Browser → CloudFront (HTTPS)
            RDS PostgreSQL
 ```
 
-CloudFront sets a custom `X-Forwarded-Proto: https` origin header and also forwards `CloudFront-Forwarded-Proto` (origin request policy `Managed-AllViewerAndCloudFrontHeaders-2022-06`). The server uses `X-Forwarded-Proto` when present, otherwise `CloudFront-Forwarded-Proto`, plus the forwarded `Host`, for OAuth redirects and `Secure` cookies. The hop from CloudFront to the instance is HTTP, and port 8081 accepts traffic only from CloudFront's origin-facing addresses.
+CloudFront sets a custom `X-Forwarded-Proto: https` origin header and also forwards `CloudFront-Forwarded-Proto` (origin request policy `Managed-AllViewerAndCloudFrontHeaders-2022-06`). The server uses `CloudFront-Forwarded-Proto` when present, otherwise `X-Forwarded-Proto`, plus the forwarded `Host`, for OAuth redirects and `Secure` cookies. The hop from CloudFront to the instance is HTTP, and port 8081 accepts traffic only from CloudFront's origin-facing addresses.
 
 ### 1. Create RDS PostgreSQL
 
@@ -746,7 +746,7 @@ Browser → CloudFront (your hostnames, us-east-1 ACM certificate)
 ```
 
 - **SPA routes.** A CloudFront Function rewrites extension-less paths (`/chats`, `/roadmap`, `/oauth/callback`) to `/index.html`. Paths with a file extension are not rewritten, and the server paths never run the function, so an unknown API path still returns the server's own 404.
-- **One host.** The browser keeps talking to one hostname, so there are no CORS or cookie changes. WebSocket upgrades on `/api/v1/ws` work through CloudFront. The viewer `Host` is forwarded to the instance, so the server still builds the sitemap for the requested host. The origin hop is HTTP, so the server takes the scheme from `X-Forwarded-Proto` or, failing that, `CloudFront-Forwarded-Proto`. The chat client sends a heartbeat every 30 seconds, inside CloudFront's 60-second origin timeout.
+- **One host.** The browser keeps talking to one hostname, so there are no CORS or cookie changes. WebSocket upgrades on `/api/v1/ws` work through CloudFront. The viewer `Host` is forwarded to the instance, so the server still builds the sitemap for the requested host. The origin hop is HTTP, so the server takes the scheme from `CloudFront-Forwarded-Proto` or, failing that, `X-Forwarded-Proto`. The chat client sends a heartbeat every 30 seconds, inside CloudFront's 60-second origin timeout.
 - **Versioned directories.** Each release is uploaded to its own directory in the bucket, named like the server image tag: `vX.Y.Z` when published from `main`, the short commit otherwise. CloudFront serves that directory through the S3 origin path. The path and the server image are the same `deployed_version` in `terraform/envs/{dev,prod}/version.tf`. Publishing a release does not change what visitors get: set that local and `terraform apply` to switch (and to roll back). That apply also pulls the server image of the same name. Old directories are not deleted automatically; remove them from the bucket by hand once they are no longer needed.
 - **Caching.** `/assets/*` is uploaded with `max-age=31536000, immutable`. `index.html`, `ads.txt` and `instance.json` are uploaded with `no-cache`, so the files that keep their name are always revalidated.
 - **`instance.json`** (the dev banner) is an S3 object written at publish time from `maintenance/ec2/config/instance.development.example.json` (dev) or `instance.production.example.json` (prod). No bind mount is involved.

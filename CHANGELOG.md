@@ -26,7 +26,7 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 #### Server
 
-- OAuth callback URLs and `Secure` cookies fall back to `CloudFront-Forwarded-Proto` when `X-Forwarded-Proto` is absent, so Google login behind CloudFront sends an `https://` callback instead of `http://` (#185). `X-Forwarded-Proto` still takes precedence.
+- OAuth callback URLs and `Secure` cookies use `CloudFront-Forwarded-Proto` (preferred over `X-Forwarded-Proto`, which CloudFront may not deliver), so Google login behind CloudFront sends an `https://` callback instead of `http://` (#185). `X-Forwarded-Proto` is used only when `CloudFront-Forwarded-Proto` is absent (local Vite).
 
 ## [0.5.14](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-27
 
