@@ -8,7 +8,7 @@ import (
 )
 
 // PublicBaseURL returns the browser-visible origin (scheme + host) for the request.
-// Behind a reverse proxy it uses X-Forwarded-Proto and X-Forwarded-Host.
+// Behind a reverse proxy it uses CloudFront-Forwarded-Proto (else X-Forwarded-Proto) and X-Forwarded-Host.
 func PublicBaseURL(r *http.Request) string {
 	scheme := forwardedProto(r)
 	host := forwardedHost(r)
@@ -60,7 +60,7 @@ func forwardedProto(r *http.Request) string {
 }
 
 // IsHTTPS reports whether the browser-visible connection for this request is
-// HTTPS, honoring X-Forwarded-Proto behind a reverse proxy/load balancer.
+// HTTPS, honoring CloudFront-Forwarded-Proto / X-Forwarded-Proto behind a reverse proxy/load balancer.
 func IsHTTPS(r *http.Request) bool {
 	return forwardedProto(r) == "https"
 }
