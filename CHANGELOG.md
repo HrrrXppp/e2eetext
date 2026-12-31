@@ -11,11 +11,14 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 ## [NEXT RELEASE]
 
+## [0.5.16](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-31
+
 ### Added
 
 #### Tooling & deployment
 
 - Prod enablement for the separate WebSocket service (#178): `terraform/envs/prod` uses the `ws-events` module (topic `e2eetext-prod-events`, queue prefix `e2eetext-prod-ws-`), adds `ws_service_enabled` (default `false`) and `ws_service_port`, and outputs `events_topic_arn` and `ws_queue_prefix`. Nothing routes to the new service until `ws_service_enabled = true` is applied (see README for the rollout order).
+- Dig and prod deployed version pins are `v0.5.16`
 
 ## [0.5.15](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-29
 
