@@ -80,8 +80,10 @@ func watchEvents(h *harness, actor *user) *eventStream {
 	return &eventStream{f: h.events, userID: localID, next: len(h.events.events)}
 }
 
-// readEvent decodes the frame of the next event published for the user.
-func readEvent(t *testing.T, s *eventStream, into any) {
+// readEvent decodes the frame of the next event of wantType published for the
+// user. Events are published asynchronously, so one caused by earlier setup
+// steps can arrive after the stream was opened; other types are skipped.
+func readEvent(t *testing.T, s *eventStream, wantType string, into any) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -89,7 +91,11 @@ func readEvent(t *testing.T, s *eventStream, into any) {
 		for s.next < len(s.f.events) {
 			envelope := s.f.events[s.next]
 			s.next++
-			if envelope.UserID == s.userID {
+			var head struct {
+				Type string `json:"type"`
+			}
+			_ = json.Unmarshal(envelope.Data, &head)
+			if envelope.UserID == s.userID && head.Type == wantType {
 				s.f.mu.Unlock()
 				if err := json.Unmarshal(envelope.Data, into); err != nil {
 					t.Fatalf("decode event %q: %v", envelope.Data, err)
@@ -99,7 +105,7 @@ func readEvent(t *testing.T, s *eventStream, into any) {
 		}
 		s.f.mu.Unlock()
 		if time.Now().After(deadline) {
-			t.Fatalf("no event published for user %s within 5s", s.userID)
+			t.Fatalf("no %s event published for user %s within 5s", wantType, s.userID)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -122,7 +128,7 @@ func TestEvents_ChatAddedEvent(t *testing.T) {
 		Type   string `json:"type"`
 		ChatID string `json:"chatId"`
 	}
-	readEvent(t, bobConn, &event)
+	readEvent(t, bobConn, "chat.added", &event)
 
 	if event.Type != "chat.added" {
 		t.Fatalf("event type = %q, want chat.added", event.Type)
@@ -162,7 +168,7 @@ func TestEvents_ChatUnreadEvent(t *testing.T) {
 			UnreadMessageCount int    `json:"unreadMessageCount"`
 		} `json:"chats"`
 	}
-	readEvent(t, bobConn, &event)
+	readEvent(t, bobConn, "chat.unread", &event)
 
 	if event.Type != "chat.unread" {
 		t.Fatalf("event type = %q, want chat.unread", event.Type)

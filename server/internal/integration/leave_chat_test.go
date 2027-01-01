@@ -32,7 +32,7 @@ func TestGoldenPath_LeaveChat(t *testing.T) {
 		Type   string `json:"type"`
 		ChatID string `json:"chatId"`
 	}
-	readEvent(t, bobConn, &event)
+	readEvent(t, bobConn, "chat.removed", &event)
 	if event.Type != "chat.removed" || event.ChatID != chat.ID {
 		t.Fatalf("ws event = %+v, want chat.removed for %q", event, chat.ID)
 	}

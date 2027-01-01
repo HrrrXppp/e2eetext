@@ -89,7 +89,7 @@ func TestGoldenPath_AddMembers(t *testing.T) {
 			Type   string `json:"type"`
 			ChatID string `json:"chatId"`
 		}
-		readEvent(t, conn, &event)
+		readEvent(t, conn, "chat.added", &event)
 		if event.Type != "chat.added" || event.ChatID != chat.ID {
 			t.Fatalf("ws event = %+v, want chat.added for %q", event, chat.ID)
 		}
