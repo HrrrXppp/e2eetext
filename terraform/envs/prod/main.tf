@@ -82,7 +82,7 @@ module "ws_logs" {
 
   alarm_enabled     = var.server_logs_alarm_enabled
   error_metric_name = "WsErrorLogs-prod"
-  alarm_topic_arn   = module.server_logs[0].alarm_topic_arn
+  alarm_topic_arn   = var.server_logs_alarm_enabled ? module.server_logs[0].alarm_topic_arn : ""
 
   tags = var.tags
 }
