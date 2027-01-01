@@ -65,6 +65,16 @@ test("two real browsers sign in, create a chat, and exchange an E2EE message", a
     const alicePage = await aliceContext.newPage();
     const bobPage = await bobContext.newPage();
 
+    // With the separate WS service (E2E_WS_SERVICE, set by global-setup when
+    // E2E_LOCALSTACK_URL is given) Bob's socket is served by it, fed only
+    // through SNS and SQS, so any realtime frame he gets proves that path.
+    const bobFrames: string[] = [];
+    bobPage.on("websocket", (socket) => {
+      socket.on("framereceived", (frame) => {
+        if (typeof frame.payload === "string") bobFrames.push(frame.payload);
+      });
+    });
+
     // Each context is a separate, independently authenticated real browser
     // profile — its own localStorage, its own IndexedDB-backed ML-KEM
     // identity keypair, exactly like two different people on two devices.
@@ -111,6 +121,14 @@ test("two real browsers sign in, create a chat, and exchange an E2EE message", a
     await expect(
       bobPage.locator(".chats-page__message-text").filter({ hasText: plaintext }),
     ).toBeVisible({ timeout: 15_000 });
+
+    if (process.env.E2E_WS_SERVICE) {
+      await expect
+        .poll(() => bobFrames.some((f) => f.includes("chat.added") || f.includes("chat.unread")), {
+          timeout: 15_000,
+        })
+        .toBe(true);
+    }
   } finally {
     await aliceContext.close();
     await bobContext.close();

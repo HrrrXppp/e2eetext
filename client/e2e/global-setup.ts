@@ -16,6 +16,7 @@ const MOCKOIDC_DIR = path.join(REPO_ROOT, "mockoidc");
 const MOCK_OIDC_URL = "http://127.0.0.1:9998";
 const MOCK_OIDC_APPLE_URL = `${MOCK_OIDC_URL}/apple`;
 const SERVER_URL = "http://127.0.0.1:8080";
+const WS_SERVICE_URL = "http://127.0.0.1:8082";
 const CLIENT_URL = "http://127.0.0.1:5173";
 const OAUTH_CLIENT_ID = "e2e-test-client";
 const OAUTH_GOOGLE_CLIENT_ID = "e2e-test-google-client";
@@ -39,6 +40,27 @@ async function fetchAppleTestClientKey(): Promise<AppleTestClientKey> {
     throw new Error(`failed to fetch apple test client key: ${res.status}`);
   }
   return (await res.json()) as AppleTestClientKey;
+}
+
+// Creates the SNS topic the API publishes to and the WS service subscribes to,
+// on the local emulator (localstack), and returns its ARN. Unsigned requests
+// are accepted by the emulator; it answers in the default region.
+async function createEventsTopic(endpoint: string): Promise<string> {
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      Action: "CreateTopic",
+      Name: "e2eetext-e2e-events",
+      Version: "2010-03-31",
+    }),
+  });
+  const body = await res.text();
+  const match = /<TopicArn>([^<]+)<\/TopicArn>/.exec(body);
+  if (!res.ok || !match) {
+    throw new Error(`failed to create SNS topic on ${endpoint}: ${res.status} ${body}`);
+  }
+  return match[1];
 }
 
 async function waitForHttp(url: string, timeoutMs: number, label: string): Promise<void> {
@@ -203,10 +225,41 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     }),
   );
 
+  // Optional: with E2E_LOCALSTACK_URL (SNS and SQS emulator) set, the API
+  // publishes events to SNS and a separate ws service (cmd/ws) delivers them;
+  // the client's WebSocket path is routed to it, as CloudFront does in dev and
+  // prod. Without it, the API's in-process hub serves the WebSocket.
+  const localstackURL = process.env.E2E_LOCALSTACK_URL;
+  const awsEnv: NodeJS.ProcessEnv = {};
+  if (localstackURL) {
+    awsEnv.AWS_ENDPOINT_URL = localstackURL;
+    awsEnv.AWS_REGION = "us-east-1";
+    awsEnv.AWS_ACCESS_KEY_ID = "test";
+    awsEnv.AWS_SECRET_ACCESS_KEY = "test";
+    awsEnv.EVENTS_TOPIC_ARN = await createEventsTopic(localstackURL);
+
+    const wsService = spawnLogged("ws", "go", ["run", "./cmd/ws"], {
+      cwd: SERVER_DIR,
+      env: {
+        ...process.env,
+        ...awsEnv,
+        CONFIG_PATH: configPath,
+        WS_ADDR: ":8082",
+        WS_QUEUE_PREFIX: "e2eetext-e2e-ws-",
+        WS_API_URL: SERVER_URL,
+      },
+    });
+    children.push(wsService);
+    await waitForHttp(`${WS_SERVICE_URL}/ready`, 120_000, "ws service");
+    process.env.E2E_WS_TARGET = WS_SERVICE_URL;
+    process.env.E2E_WS_SERVICE = "1";
+  }
+
   const goServer = spawnLogged("server", "go", ["run", "./cmd/messenger"], {
     cwd: SERVER_DIR,
     env: {
       ...process.env,
+      ...awsEnv,
       DATABASE_URL: databaseURL,
       CONFIG_PATH: configPath,
       SERVER_ADDR: ":8080",
