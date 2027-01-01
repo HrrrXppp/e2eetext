@@ -13,9 +13,13 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 ### Added
 
+#### Tooling & deployment
+
 - ws service logs go to CloudWatch (#191): new overlay `maintenance/ec2/docker-compose.cloudwatch-ws.yml`, `CLOUDWATCH_LOGS_GROUP_WS`, a `/e2eetext/<env>/ws` log group (`ws_logs` module in `envs/dev` and `envs/prod`), and `log_group_name_ws` on `terraform/modules/ec2` (boot deploy variable and instance role permission).
 
 ### Changed
+
+#### Server
 
 - The request logger no longer logs `/ready` (any method) when the status is 200; non-200 responses are still logged on every call (#191).
 

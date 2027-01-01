@@ -8,6 +8,9 @@
 
 services:
   ws:
+    # Repeat the base file's profile: on a checkout whose docker-compose.yml has
+    # no ws service, this overlay must not define an always-on ws service.
+    profiles: ["ws"]
     logging:
       driver: awslogs
       options:
