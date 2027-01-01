@@ -27,8 +27,11 @@ compose() {
   if [[ -n "${CLOUDWATCH_LOGS_GROUP:-}" && -f "$COMPOSE_CLOUDWATCH_FILE" ]]; then
     compose_files+=(-f "$COMPOSE_CLOUDWATCH_FILE")
   fi
-  # #191: the ws container has its own log group.
-  if [[ -n "${CLOUDWATCH_LOGS_GROUP_WS:-}" && -f "$COMPOSE_CLOUDWATCH_WS_FILE" ]]; then
+  # #191: the ws container has its own log group. Only when the base compose
+  # file defines ws: on an older checkout the overlay would otherwise declare
+  # an incomplete ws service.
+  if [[ -n "${CLOUDWATCH_LOGS_GROUP_WS:-}" && -f "$COMPOSE_CLOUDWATCH_WS_FILE" ]] \
+    && grep -q '^  ws:' "$COMPOSE_FILE"; then
     compose_files+=(-f "$COMPOSE_CLOUDWATCH_WS_FILE")
   fi
   # -u IMAGE_TAG: do not let a stale exported shell value override env-files.

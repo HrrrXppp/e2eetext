@@ -23,7 +23,11 @@ resource "aws_cloudwatch_log_group" "server" {
 # CloudWatch does not allow a default value together with dimensions, and the
 # default of 0 keeps the metric continuous so the alarm can recover to OK.
 locals {
-  error_metric_name = "ServerErrorLogs-${var.environment}"
+  error_metric_name = var.error_metric_name != "" ? var.error_metric_name : "ServerErrorLogs-${var.environment}"
+
+  # Reuse an existing topic (alarm_topic_arn) or create one.
+  create_topic = var.alarm_enabled && var.alarm_topic_arn == ""
+  topic_arn    = var.alarm_topic_arn != "" ? var.alarm_topic_arn : (local.create_topic ? aws_sns_topic.alarm[0].arn : "")
 }
 
 resource "aws_cloudwatch_log_metric_filter" "errors" {
@@ -42,14 +46,14 @@ resource "aws_cloudwatch_log_metric_filter" "errors" {
 }
 
 resource "aws_sns_topic" "alarm" {
-  count = var.alarm_enabled ? 1 : 0
+  count = local.create_topic ? 1 : 0
 
   name = "${var.name}-server-errors"
   tags = var.tags
 }
 
 resource "aws_sns_topic_subscription" "email" {
-  count = var.alarm_enabled && var.alarm_email != "" ? 1 : 0
+  count = local.create_topic && var.alarm_email != "" ? 1 : 0
 
   topic_arn = aws_sns_topic.alarm[0].arn
   protocol  = "email"
@@ -70,8 +74,8 @@ resource "aws_cloudwatch_metric_alarm" "errors" {
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
 
-  alarm_actions = [aws_sns_topic.alarm[0].arn]
-  ok_actions    = [aws_sns_topic.alarm[0].arn]
+  alarm_actions = [local.topic_arn]
+  ok_actions    = [local.topic_arn]
 
   tags = var.tags
 

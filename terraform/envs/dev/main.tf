@@ -67,8 +67,9 @@ module "server_logs" {
   tags = var.tags
 }
 
-# ws service logs (#191): own log group, same retention and KMS key, no error
-# alarm (the server alarm covers the API).
+# ws service logs (#191): own log group, same retention and KMS key. Its error
+# alarm has its own metric and notifies the server alarm's SNS topic, so one
+# subscription covers both.
 module "ws_logs" {
   source = "../../modules/server-logs"
   count  = var.server_logs_enabled ? 1 : 0
@@ -80,7 +81,9 @@ module "ws_logs" {
   kms_key_id        = var.server_logs_kms_key_id
   metrics_namespace = var.metrics_namespace
 
-  alarm_enabled = false
+  alarm_enabled     = var.server_logs_alarm_enabled
+  error_metric_name = "WsErrorLogs-dev"
+  alarm_topic_arn   = module.server_logs[0].alarm_topic_arn
 
   tags = var.tags
 }

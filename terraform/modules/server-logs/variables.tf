@@ -56,6 +56,19 @@ variable "alarm_email" {
   default     = ""
 }
 
+variable "error_metric_name" {
+  description = "Name of the error-count metric. Empty (default) uses ServerErrorLogs-<environment>. Set it when a second group in the same environment has its own alarm, so the two do not share a metric."
+  type        = string
+  default     = ""
+}
+
+variable "alarm_topic_arn" {
+  description = "Existing SNS topic the alarm notifies. Empty (default) creates a topic. When set, no topic or email subscription is created here."
+  type        = string
+  default     = ""
+  nullable    = false
+}
+
 variable "tags" {
   description = "Tags applied to the log group, alarm and SNS topic."
   type        = map(string)
