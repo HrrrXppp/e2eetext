@@ -19,6 +19,19 @@ jobs:
 
       - uses: ./.github/actions/start-pgcron-postgres
 
+      # SNS and SQS emulator for the separate WebSocket service (#178): the
+      # suite starts cmd/ws and the API publishes events through it.
+      - name: Start localstack (SNS and SQS)
+        run: |
+          docker run -d --name localstack -p 4566:4566 -e SERVICES=sns,sqs localstack/localstack:3
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4566/_localstack/health | grep -q '"sqs": "\(available\|running\)"'; then exit 0; fi
+            sleep 2
+          done
+          docker logs localstack >&2
+          echo "localstack did not become ready in time" >&2
+          exit 1
+
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -37,6 +50,7 @@ jobs:
         working-directory: client
         env:
           E2E_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+          E2E_LOCALSTACK_URL: http://127.0.0.1:4566
         run: npm run test:e2e
 
       - name: Upload Playwright report

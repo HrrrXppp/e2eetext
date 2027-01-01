@@ -332,7 +332,7 @@ Work in progress (#178, step 4 of 5, plus prod enablement). Realtime events move
 - **Parity metrics.** With CloudWatch metrics on, each node publishes the per-minute increase of `RealtimeFramesDelivered` (frames written to sockets; the API and every WS instance report it, dimension `NodeId`). The API also publishes `RealtimeEventsPublished` (accepted by SNS) and `RealtimeEventsFailed` (rejected by SNS, dropped from a full buffer, or not encodable). `RealtimeFramesDelivered` counts successful socket writes, so it only compares the two paths when clients are split evenly; event-level parity counters are a later step.
 - **CloudFront switch (step 4, dev and prod).** `maintenance/ec2/docker-compose.yml` has a `ws` service (compose profile `ws`, host port 8082, `WS_API_URL=http://server:8080`). `deploy.sh` enables the profile only when both `EVENTS_TOPIC_ARN` and `WS_QUEUE_PREFIX` (Terraform output `ws_queue_prefix`) are set in `.env` or `/etc/e2eetext/deploy.env`, and waits for `/ready`. `terraform/modules/ec2` opens `ws_service_port` to the CloudFront prefix list on a second security group (`<name>-cf-origin-ws`), because a second prefix-list rule does not fit in the 8081 group under the default 60-rule quota. `terraform/modules/static-site` takes `ws_origin_domain`, `ws_origin_http_port` and `ws_path_patterns` (default `/api/v1/ws`); when the domain is set, CloudFront adds a second origin and a behavior for that path ahead of `/api/*`. **Before enabling:** boot deploy only clones a missing checkout, and its fetch of `deploy.sh` and the CloudWatch overlay does not run when the checkout already has the CloudWatch `deploy.sh`, so an existing instance checkout keeps the old `deploy.sh` and compose file and the ws container never starts. Update the checkout on the instance by hand first (`git pull` in the repo root), add `EVENTS_TOPIC_ARN` and `WS_QUEUE_PREFIX` (Terraform outputs `events_topic_arn` and `ws_queue_prefix`; boot deploy does not write them) to `maintenance/ec2/.env` (not `/etc/e2eetext/deploy.env`: boot deploy rewrites that file to `IMAGE_TAG` and `CLOUDWATCH_LOGS_GROUP`, so the next association run drops the keys and a later `deploy.sh --remove-orphans` stops the ws container), and run `deploy.sh`; `wait_for_ws` allows 240 seconds for `/ready`. In `envs/dev` set `ws_service_enabled = true` (default `false`) only once `/ready` is healthy on port 8082, otherwise `/api/v1/ws` goes to a port with nothing listening. Rollback: set it back to `false` and apply; the path returns to the API's in-process hub, which keeps running until step 5. Soak in dev, then repeat for prod.
 - **Prod enablement.** `envs/prod` has the same `ws_events` module (topic `e2eetext-prod-events`, queue prefix `e2eetext-prod-ws-`), the same `ws_service_enabled` (default `false`) and `ws_service_port` variables, and outputs `events_topic_arn` and `ws_queue_prefix`. Applying it creates the topic, the IAM permissions and the `<name>-cf-origin-ws` security group; nothing routes to the new service until `ws_service_enabled = true`. Order for prod: apply with `ws_service_enabled = false`; update the checkout on the prod instance by hand (`git pull`), add `EVENTS_TOPIC_ARN` and `WS_QUEUE_PREFIX` from the outputs to `maintenance/ec2/.env` (not `/etc/e2eetext/deploy.env`, which boot deploy rewrites) and run `deploy.sh` (the API then dual-publishes and the ws container starts); check `/ready` on port 8082 and the parity metrics `RealtimeEventsPublished`, `RealtimeEventsFailed` and `RealtimeFramesDelivered`; only then set `ws_service_enabled = true` and apply. Rollback: set it back to `false` and apply.
-- **Not yet.** There are no WS alarms or queue-depth metrics, the reaper Lambda is missing, localstack (SNS and SQS) for e2e and CI is missing, and the in-process hub is still in the API (step 5).
+- **Not yet.** There are no WS alarms or queue-depth metrics, the reaper Lambda is missing, and the in-process hub is still in the API (step 5).
 
 ## Metrics
 
@@ -469,6 +469,17 @@ runs. This suite is comprehensive rather than fast (real network round
 trips, real crypto, two full sign-ins) — on a loaded machine, prefer the
 Go integration suite above for quick iteration and treat this one as a
 pre-release sanity check.
+
+Set `E2E_LOCALSTACK_URL` (for example `http://127.0.0.1:4566`) to also run
+the separate WebSocket service: start localstack with SNS and SQS
+(`docker run -d -p 4566:4566 -e SERVICES=sns,sqs localstack/localstack:3`),
+then `global-setup.ts` creates the SNS topic, starts `server/cmd/ws` on
+`:8082`, gives the API `EVENTS_TOPIC_ARN` and `AWS_ENDPOINT_URL`, and
+proxies `/api/v1/ws` to the ws service (`E2E_WS_TARGET` in `vite.config.ts`,
+the same switch CloudFront makes). The golden-path spec then asserts Bob's
+browser receives a realtime frame, which only this path can deliver. CI
+(`.github/workflows/e2e.yml`) runs with it on. Without the variable the API's
+in-process hub serves the WebSocket as before.
 
 `global-setup.ts` also seeds a "GoogleE2E" provider pointing at the same
 Google-shaped default mode as "OIDC" (GET-redirect authorize, static client

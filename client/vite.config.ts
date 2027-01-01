@@ -31,7 +31,14 @@ function apiProxyEntry(extra?: ProxyOptions): ProxyOptions {
   };
 }
 
+// E2E_WS_TARGET (set by the Playwright global setup when the suite runs with
+// the separate WebSocket service) routes the WebSocket path to that service,
+// the same switch CloudFront makes in dev and prod. Listed first: the proxy
+// takes the first matching prefix.
+const wsTarget = process.env.E2E_WS_TARGET;
+
 const apiProxy = {
+  ...(wsTarget ? { "/api/v1/ws": apiProxyEntry({ target: wsTarget, secure: false, ws: true }) } : {}),
   "/api": apiProxyEntry({ secure: false, ws: true }),
   "/health": apiProxyEntry(),
 };
