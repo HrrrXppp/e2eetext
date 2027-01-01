@@ -18,6 +18,8 @@ locals {
     start_now   = var.boot_deploy_start_now ? "true" : "false"
     # #94: written to deploy.env so deploy.sh adds the awslogs overlay.
     log_group_name = var.log_group_name
+    # #191: separate group for the ws container.
+    log_group_name_ws = var.log_group_name_ws
   }) : ""
   # Separate template + base64 avoids nested-heredoc collisions with the
   # install script body (and keeps the ternary parseable).

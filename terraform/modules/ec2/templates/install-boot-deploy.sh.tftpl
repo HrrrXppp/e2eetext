@@ -16,6 +16,8 @@ START_NOW='${start_now}'
 # CloudWatch Logs group for the server container (#94). Empty keeps the
 # default json-file log driver.
 LOG_GROUP='${log_group_name}'
+# Separate group for the ws container (#191). Empty keeps json-file for ws.
+LOG_GROUP_WS='${log_group_name_ws}'
 
 install_host_packages() {
   if [ -f /etc/os-release ]; then
@@ -94,6 +96,19 @@ if [ -n "$LOG_GROUP" ] \
   fi
 fi
 
+# Same for the ws overlay (#191) and a deploy.sh that knows about it.
+if [ -n "$LOG_GROUP_WS" ] \
+  && { [ ! -f "$REPO_ROOT/maintenance/ec2/docker-compose.cloudwatch-ws.yml" ] \
+    || ! grep -q CLOUDWATCH_LOGS_GROUP_WS "$REPO_ROOT/maintenance/ec2/deploy.sh"; }; then
+  if git -C "$REPO_ROOT" fetch --depth 1 "$REPO_URL" "$REPO_BRANCH" \
+    && git -C "$REPO_ROOT" checkout FETCH_HEAD -- \
+      maintenance/ec2/docker-compose.cloudwatch-ws.yml maintenance/ec2/deploy.sh; then
+    echo "Updated ws CloudWatch overlay and deploy.sh from $REPO_BRANCH."
+  else
+    echo "Could not fetch the ws CloudWatch overlay; ws logs stay on json-file." >&2
+  fi
+fi
+
 # A checkout that has not been updated still lists a client service.
 # That image is no longer published. Remove the container, then drop the
 # service, before deploy.sh pulls. A later checkout has no client service.
@@ -152,6 +167,14 @@ if [ -n "$LOG_GROUP" ]; then
   printf 'CLOUDWATCH_LOGS_GROUP=%s\n' "$LOG_GROUP" >>"$DEPLOY_ENV_FILE"
   chmod 0644 "$DEPLOY_ENV_FILE"
 fi
+# deploy.sh adds docker-compose.cloudwatch-ws.yml only when this key is present.
+if [ -f "$DEPLOY_ENV_FILE" ]; then
+  sed -i '/^CLOUDWATCH_LOGS_GROUP_WS=/d' "$DEPLOY_ENV_FILE"
+fi
+if [ -n "$LOG_GROUP_WS" ]; then
+  printf 'CLOUDWATCH_LOGS_GROUP_WS=%s\n' "$LOG_GROUP_WS" >>"$DEPLOY_ENV_FILE"
+  chmod 0644 "$DEPLOY_ENV_FILE"
+fi
 
 systemctl daemon-reload
 systemctl enable e2eetext.service
@@ -164,6 +187,9 @@ if [ "$START_NOW" = "true" ]; then
     COMPOSE_ARGS="-f $COMPOSE"
     if [ -n "$LOG_GROUP" ] && [ -f "$REPO_ROOT/maintenance/ec2/docker-compose.cloudwatch.yml" ]; then
       COMPOSE_ARGS="$COMPOSE_ARGS -f $REPO_ROOT/maintenance/ec2/docker-compose.cloudwatch.yml"
+    fi
+    if [ -n "$LOG_GROUP_WS" ] && [ -f "$REPO_ROOT/maintenance/ec2/docker-compose.cloudwatch-ws.yml" ]; then
+      COMPOSE_ARGS="$COMPOSE_ARGS -f $REPO_ROOT/maintenance/ec2/docker-compose.cloudwatch-ws.yml"
     fi
     # shellcheck disable=SC2086
     docker compose \

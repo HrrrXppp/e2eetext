@@ -97,6 +97,12 @@ variable "log_group_name" {
   default     = ""
 }
 
+variable "log_group_name_ws" {
+  description = "CloudWatch Logs group the ws container ships its logs to (#191). When non-empty, boot deploy writes CLOUDWATCH_LOGS_GROUP_WS into /etc/e2eetext/deploy.env so deploy.sh adds the ws awslogs overlay, and the instance role (when the module creates it) gets logs:CreateLogStream and logs:PutLogEvents on this group. Leave empty to keep json-file for ws. The group itself is created by the server-logs module."
+  type        = string
+  default     = ""
+}
+
 variable "tags" {
   description = "Tags applied to the instance, security group, and IAM role/instance profile."
   type        = map(string)
