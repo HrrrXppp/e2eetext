@@ -5,8 +5,6 @@ package integration
 import (
 	"net/http"
 	"testing"
-
-	"github.com/gorilla/websocket"
 )
 
 func TestGoldenPath_AddMembers(t *testing.T) {
@@ -79,19 +77,19 @@ func TestGoldenPath_AddMembers(t *testing.T) {
 		t.Fatalf("alice key versions after rejected batches = %v, want only the first", got)
 	}
 
-	carolConn := dialWS(t, h, carol)
-	daveConn := dialWS(t, h, dave)
+	carolConn := watchEvents(h, carol)
+	daveConn := watchEvents(h, dave)
 
 	if resp := h.do(http.MethodPost, path, body(secondKey, []*user{carol, dave}, all...), alice, nil); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("POST members as admin: status %d, want 204", resp.StatusCode)
 	}
 
-	for _, conn := range []*websocket.Conn{carolConn, daveConn} {
+	for _, conn := range []*eventStream{carolConn, daveConn} {
 		var event struct {
 			Type   string `json:"type"`
 			ChatID string `json:"chatId"`
 		}
-		readWSEvent(t, conn, &event)
+		readEvent(t, conn, &event)
 		if event.Type != "chat.added" || event.ChatID != chat.ID {
 			t.Fatalf("ws event = %+v, want chat.added for %q", event, chat.ID)
 		}

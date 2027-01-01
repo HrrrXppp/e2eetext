@@ -212,10 +212,19 @@ func TestAllowedMethods_Message(t *testing.T) {
 	assertMethodNotAllowed(t, handler, http.MethodDelete, "/api/v1/message", http.MethodGet, http.MethodPost)
 }
 
-func TestAllowedMethods_WebSocket(t *testing.T) {
+// The API no longer serves the socket itself (the separate WebSocket service
+// does); it only answers that service's token check.
+func TestAllowedMethods_WebSocketAuth(t *testing.T) {
 	handler := newTestHandler(t)
 
-	assertMethodAllowed(t, handler, http.MethodGet, "/api/v1/ws")
-	assertMethodNotAllowed(t, handler, http.MethodPost, "/api/v1/ws", http.MethodGet)
-	assertMethodNotAllowed(t, handler, http.MethodDelete, "/api/v1/ws", http.MethodGet)
+	assertMethodAllowed(t, handler, http.MethodGet, "/api/v1/ws/auth")
+	assertMethodNotAllowed(t, handler, http.MethodPost, "/api/v1/ws/auth", http.MethodGet)
+	assertMethodNotAllowed(t, handler, http.MethodDelete, "/api/v1/ws/auth", http.MethodGet)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/ws", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET /api/v1/ws: status = %d, want %d", rec.Code, http.StatusNotFound)
+	}
 }

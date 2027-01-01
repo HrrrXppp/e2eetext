@@ -1,7 +1,6 @@
 package ws
 
 import (
-	"encoding/json"
 	"sync"
 	"sync/atomic"
 
@@ -61,27 +60,6 @@ func (h *Hub) Unregister(userID string, conn *websocket.Conn) {
 // registered on this node (all users combined).
 func (h *Hub) ConnectionCount() int {
 	return int(h.total.Load())
-}
-
-func (h *Hub) NotifyChatUnread(userID string, event ChatUnreadEvent) {
-	h.notify(userID, event)
-}
-
-func (h *Hub) NotifyChatAdded(userID string, event ChatAddedEvent) {
-	h.notify(userID, event)
-}
-
-func (h *Hub) NotifyChatRemoved(userID string, event ChatRemovedEvent) {
-	h.notify(userID, event)
-}
-
-func (h *Hub) notify(userID string, payload any) {
-	data, err := json.Marshal(payload)
-	if err != nil {
-		return
-	}
-
-	h.Deliver(userID, data)
 }
 
 // Deliver writes an already-encoded frame to every connection of userID on

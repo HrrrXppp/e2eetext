@@ -66,9 +66,8 @@ test("two real browsers sign in, create a chat, and exchange an E2EE message", a
     const alicePage = await aliceContext.newPage();
     const bobPage = await bobContext.newPage();
 
-    // With the separate WS service (E2E_WS_SERVICE, set by global-setup when
-    // E2E_LOCALSTACK_URL is given) Bob's socket is served by it, fed only
-    // through SNS and SQS, so any realtime frame he gets proves that path.
+    // Bob's socket is served by the separate WS service, fed only through SNS
+    // and SQS, so any realtime frame he gets proves that path.
     const bobFrames: string[] = [];
     bobPage.on("websocket", (socket) => {
       socket.on("framereceived", (frame) => {
@@ -123,20 +122,18 @@ test("two real browsers sign in, create a chat, and exchange an E2EE message", a
       bobPage.locator(".chats-page__message-text").filter({ hasText: plaintext }),
     ).toBeVisible({ timeout: 15_000 });
 
-    if (process.env.E2E_WS_SERVICE) {
-      await expect
-        .poll(() => bobFrames.some((f) => f.includes("chat.added") || f.includes("chat.unread")), {
-          timeout: 15_000,
-        })
-        .toBe(true);
+    await expect
+      .poll(() => bobFrames.some((f) => f.includes("chat.added") || f.includes("chat.unread")), {
+        timeout: 15_000,
+      })
+      .toBe(true);
 
-      // The API still dual-publishes to its in-process hub, so a frame alone
-      // does not tell the two apart. The ws service logs every request it
-      // serves; the upgrade must appear there (the Vite proxy routed the
-      // socket to it rather than falling through to /api on the API).
-      const wsLog = readFileSync(process.env.E2E_WS_LOG ?? "", "utf8");
-      expect(wsLog).toContain('"path":"/api/v1/ws"');
-    }
+    // The ws service logs every request it serves; the upgrade must appear
+    // there (the Vite proxy routed the socket to it). The API has no socket
+    // endpoint any more, so a frame alone already proves the SNS path, and
+    // this pins which service served the upgrade.
+    const wsLog = readFileSync(process.env.E2E_WS_LOG ?? "", "utf8");
+    expect(wsLog).toContain('"path":"/api/v1/ws"');
   } finally {
     await aliceContext.close();
     await bobContext.close();

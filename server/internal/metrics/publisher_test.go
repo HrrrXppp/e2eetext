@@ -86,3 +86,14 @@ func TestCountersPublishIncreasePerInterval(t *testing.T) {
 		t.Fatalf("second value = %v, want 1", *second.MetricData[1].Value)
 	}
 }
+
+func TestInputOmitsConnectionsWithoutCounter(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	p := NewPublisher(&fakeCW{}, "E2EEText/Messenger", "dev", "node-1", nil, 0, logger)
+	p.AddCounter(MetricEventsPublished, func() int64 { return 0 })
+
+	in := p.input(time.Unix(0, 0))
+	if len(in.MetricData) != 1 || *in.MetricData[0].MetricName != MetricEventsPublished {
+		t.Fatalf("metric data = %+v, want only %s", in.MetricData, MetricEventsPublished)
+	}
+}

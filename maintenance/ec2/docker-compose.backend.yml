@@ -15,7 +15,7 @@ services:
       AWS_REGION: ${AWS_REGION}
       METRICS_CLOUDWATCH_NAMESPACE: ${METRICS_CLOUDWATCH_NAMESPACE:-}
       METRICS_ENVIRONMENT: ${METRICS_ENVIRONMENT:-}
-      # Dual publish to the separate WebSocket service (#178): on only when set.
+      # Realtime events go to SNS for the separate WebSocket service (#178).
       EVENTS_TOPIC_ARN: ${EVENTS_TOPIC_ARN:-}
     volumes:
       - ./config:/config:ro

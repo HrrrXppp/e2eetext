@@ -1,37 +1,21 @@
 package ws
 
-// EventPublisher delivers realtime events to a user's WebSocket clients.
-// The in-process Hub implements it today; later steps add a publisher that
-// fans events out through SNS to a separate WebSocket service.
+// EventPublisher sends realtime events for a user's WebSocket clients. The API
+// publishes through SNS (SNSPublisher); the separate WebSocket service, which
+// subscribes to the topic, delivers them to sockets.
 type EventPublisher interface {
 	NotifyChatUnread(userID string, event ChatUnreadEvent)
 	NotifyChatAdded(userID string, event ChatAddedEvent)
 	NotifyChatRemoved(userID string, event ChatRemovedEvent)
 }
 
-var _ EventPublisher = (*Hub)(nil)
+// NopPublisher drops every event. The API uses it when EVENTS_TOPIC_ARN is not
+// set (local development): clients then see new chats and messages only when
+// they refetch over REST.
+type NopPublisher struct{}
 
-// MultiPublisher hands every event to each of its publishers, in order. The
-// API uses it to feed the in-process hub and the SNS publisher at once while
-// the WebSocket service is verified (#178, step 3).
-type MultiPublisher []EventPublisher
+func (NopPublisher) NotifyChatUnread(string, ChatUnreadEvent)   {}
+func (NopPublisher) NotifyChatAdded(string, ChatAddedEvent)     {}
+func (NopPublisher) NotifyChatRemoved(string, ChatRemovedEvent) {}
 
-func (m MultiPublisher) NotifyChatUnread(userID string, event ChatUnreadEvent) {
-	for _, p := range m {
-		p.NotifyChatUnread(userID, event)
-	}
-}
-
-func (m MultiPublisher) NotifyChatAdded(userID string, event ChatAddedEvent) {
-	for _, p := range m {
-		p.NotifyChatAdded(userID, event)
-	}
-}
-
-func (m MultiPublisher) NotifyChatRemoved(userID string, event ChatRemovedEvent) {
-	for _, p := range m {
-		p.NotifyChatRemoved(userID, event)
-	}
-}
-
-var _ EventPublisher = MultiPublisher(nil)
+var _ EventPublisher = NopPublisher{}

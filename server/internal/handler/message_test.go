@@ -149,7 +149,7 @@ func newMessageHandlerForTest(
 	return NewMessageHandler(
 		service.NewMessageService(messageRepo, chatRepo, userRepo, oidcRepo),
 		chatRepo,
-		ws.NewHub(),
+		ws.NopPublisher{},
 		testNode(),
 	)
 }

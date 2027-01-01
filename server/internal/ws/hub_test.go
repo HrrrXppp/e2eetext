@@ -11,15 +11,26 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-func TestHub_NotifyChatUnread_NoConnections(t *testing.T) {
+// deliverJSON encodes v as a frame and hands it to the hub, the way the
+// WebSocket service does with frames from the queue.
+func deliverJSON(t *testing.T, hub *Hub, userID string, v any) int {
+	t.Helper()
+	frame, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("encode frame: %v", err)
+	}
+	return hub.Deliver(userID, frame)
+}
+
+func TestHub_DeliverUnread_NoConnections(t *testing.T) {
 	hub := NewHub()
-	hub.NotifyChatUnread("missing-user", ChatUnreadEvent{
+	deliverJSON(t, hub, "missing-user", ChatUnreadEvent{
 		Type:  EventTypeChatUnread,
 		Chats: []ChatUnreadItem{},
 	})
 }
 
-func TestHub_NotifyChatAdded_SendsEvent(t *testing.T) {
+func TestHub_DeliverAdded_SendsEvent(t *testing.T) {
 	hub := NewHub()
 	registered := make(chan struct{})
 
@@ -51,7 +62,7 @@ func TestHub_NotifyChatAdded_SendsEvent(t *testing.T) {
 		t.Fatal("timed out waiting for websocket registration")
 	}
 
-	hub.NotifyChatAdded("user-1", ChatAddedEvent{
+	deliverJSON(t, hub, "user-1", ChatAddedEvent{
 		Type:   EventTypeChatAdded,
 		ChatID: "node/chat-1",
 	})
@@ -73,7 +84,7 @@ func TestHub_NotifyChatAdded_SendsEvent(t *testing.T) {
 	}
 }
 
-func TestHub_NotifyChatRemoved_SendsEvent(t *testing.T) {
+func TestHub_DeliverRemoved_SendsEvent(t *testing.T) {
 	hub := NewHub()
 	registered := make(chan struct{})
 
@@ -105,7 +116,7 @@ func TestHub_NotifyChatRemoved_SendsEvent(t *testing.T) {
 		t.Fatal("timed out waiting for websocket registration")
 	}
 
-	hub.NotifyChatRemoved("user-1", ChatRemovedEvent{
+	deliverJSON(t, hub, "user-1", ChatRemovedEvent{
 		Type:   EventTypeChatRemoved,
 		ChatID: "node/chat-1",
 	})
@@ -127,7 +138,7 @@ func TestHub_NotifyChatRemoved_SendsEvent(t *testing.T) {
 	}
 }
 
-func TestHub_NotifyChatUnread_SendsEvent(t *testing.T) {
+func TestHub_DeliverUnread_SendsEvent(t *testing.T) {
 	hub := NewHub()
 	registered := make(chan struct{})
 
@@ -159,7 +170,7 @@ func TestHub_NotifyChatUnread_SendsEvent(t *testing.T) {
 		t.Fatal("timed out waiting for websocket registration")
 	}
 
-	hub.NotifyChatUnread("user-1", ChatUnreadEvent{
+	deliverJSON(t, hub, "user-1", ChatUnreadEvent{
 		Type: EventTypeChatUnread,
 		Chats: []ChatUnreadItem{
 			{ChatID: "node/chat-1", UnreadMessageCount: 2, UpdatedAt: time.Date(2026, 6, 11, 12, 0, 0, 0, time.UTC)},

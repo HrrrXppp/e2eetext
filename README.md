@@ -33,7 +33,7 @@ messenger/
 │       ├── middleware/    # logging, auth, rate limiting
 │       ├── repository/    # data access
 │       ├── service/       # business logic
-│       ├── ws/            # hub, event publishers (in-process and SNS), SQS subscriber
+│       ├── ws/            # SNS event publisher, SQS subscriber, socket hub (used by cmd/ws)
 │       └── wsserver/      # HTTP surface of the WebSocket service
 └── docker-compose.yml     # local PostgreSQL
 ├── maintenance/
@@ -163,7 +163,7 @@ Open **http://localhost:5173**.
 | `METRICS_CLOUDWATCH_NAMESPACE` | _(unset)_                                             | CloudWatch namespace, e.g. `E2EEText/Messenger`. Publishing is enabled only when this and `AWS_REGION` are both set |
 | `METRICS_ENVIRONMENT` | _(unset)_                                                      | Value of the `Environment` metric dimension (`dev`/`prod`); omitted when empty |
 
-The separate WebSocket service (`server/cmd/ws`, see [Separate WebSocket service](#separate-websocket-service)) reads the environment and the JSON file at `CONFIG_PATH`: `WS_ADDR` (default `:8081`), `EVENTS_TOPIC_ARN` (required), `AWS_REGION` (required), `WS_QUEUE_PREFIX` (required, e.g. `e2eetext-dev-ws-`), `WS_API_URL` (required, base URL of the main service the WS service asks to validate tokens, e.g. `http://api:8080`), `CONFIG_PATH` (required, the same JSON file as the main service; only `rate_limits.ws` is read, the per-IP limit on the upgrade handshake, default 30 per minute with burst 10, a non-positive value disables it), and the same `METRICS_*` variables. The SNS publisher the API uses (`ws.SNSPublisher`) reads `EVENTS_PUBLISH_QUEUE_SIZE` (1024), `EVENTS_PUBLISH_WORKERS` (4), `EVENTS_PUBLISH_TIMEOUT` (`10s`) and `EVENTS_PUBLISH_MAX_FRAME_BYTES` (204800). The API reads `EVENTS_TOPIC_ARN` (optional) to publish events to SNS as well as to its in-process hub. Set `AWS_ENDPOINT_URL` to point the AWS SDK at a local emulator.
+The separate WebSocket service (`server/cmd/ws`, see [Separate WebSocket service](#separate-websocket-service)) reads the environment and the JSON file at `CONFIG_PATH`: `WS_ADDR` (default `:8081`), `EVENTS_TOPIC_ARN` (required), `AWS_REGION` (required), `WS_QUEUE_PREFIX` (required, e.g. `e2eetext-dev-ws-`), `WS_API_URL` (required, base URL of the main service the WS service asks to validate tokens, e.g. `http://api:8080`), `CONFIG_PATH` (required, the same JSON file as the main service; only `rate_limits.ws` is read, the per-IP limit on the upgrade handshake, default 30 per minute with burst 10, a non-positive value disables it), and the same `METRICS_*` variables. The SNS publisher the API uses (`ws.SNSPublisher`) reads `EVENTS_PUBLISH_QUEUE_SIZE` (1024), `EVENTS_PUBLISH_WORKERS` (4), `EVENTS_PUBLISH_TIMEOUT` (`10s`) and `EVENTS_PUBLISH_MAX_FRAME_BYTES` (204800). The API reads `EVENTS_TOPIC_ARN` to publish events to SNS (optional only for local development: unset, events are dropped with a warning and clients see changes when they refetch over REST). Set `AWS_ENDPOINT_URL` to point the AWS SDK at a local emulator.
 
 The client reads one optional build-time variable: `VITE_DONATE_URL` overrides the footer's donation link (default lives in `client/src/lib/config.ts`).
 
@@ -219,7 +219,6 @@ All routes below require `Authorization: Bearer <id_token>` (or `?token=` for th
 | `GET` | `/api/v1/message?chat_id=` | List messages in a chat (scoped `chat_id`; response `chatId` is scoped) |
 | `POST` | `/api/v1/message` | Create message (`chat_id`, `user_id`, `data`; scoped IDs) |
 | `PATCH` | `/api/v1/message/{nodeId}/{localId}` | Mark message read (`{"unread": false}`) |
-| `GET` | `/api/v1/ws` | WebSocket for realtime events (`chat.added`, `chat.removed`, `chat.unread`) |
 | `GET` | `/api/v1/ws/auth` | Token check for the separate WebSocket service: with a valid bearer token answers `{ "userId": "..." }`, otherwise `401` |
 
 Removing a member deletes their membership, unread state, key wraps and admin row for that chat in one transaction and sends them a `chat.removed` WebSocket event (`{ "type": "chat.removed", "chatId": "{nodeId}/{localId}" }`), so their client drops the chat live. In the client, clicking the chat name in the open chat's header opens the **Chat Settings** window: it lists the members and, for chat admins, shows a Remove button (with a confirm prompt) next to every other member. Leaving a chat uses the same route with your own user ID (same cleanup and the same `chat.removed` event; the chat key is not rotated). In the Chat Settings window every member sees a **Leave chat** button (with a confirm prompt); if the server refuses because you are the last admin or last member, its message is shown and the window stays open.
@@ -236,7 +235,7 @@ Every route above except `/health` is rate-limited with in-memory token buckets 
 | `search` | `GET /api/v1/search` | Authenticated user |
 | `message` | `/api/v1/message*` | Authenticated user |
 | `default` | `/api/v1/user*`, `/api/v1/chat*`, identity-key and key-wraps routes | Authenticated user |
-| `ws` | `GET /api/v1/ws` (the upgrade handshake only; an established connection isn't throttled per-message) | Client IP |
+| `ws` | `GET /api/v1/ws` on the WebSocket service (the upgrade handshake only; an established connection isn't throttled per-message) | Client IP |
 
 Each class refills at `requests_per_minute` and allows short bursts up to `burst`. Configure them under `rate_limits` in the JSON file at `CONFIG_PATH` (see `server/config.example.json`); any class omitted from the file falls back to these built-in defaults:
 
@@ -321,18 +320,18 @@ Desktop browsers only. When a `chat.unread` WebSocket event raises a chat's unre
 
 ## Separate WebSocket service
 
-Work in progress (#178, step 4 of 5, plus prod enablement). Realtime events move from the in-process hub to a separate service, `server/cmd/ws` (image `e2eetext-ws`, built from `server/Dockerfile.ws`; the container listens on `:8082` on the instance). The API still serves `/api/v1/ws` itself and dual-publishes to SNS when `EVENTS_TOPIC_ARN` is set. CloudFront can route `/api/v1/ws` to the new service in dev (step 4) and in prod (same switch, `ws_service_enabled`, default `false` in both). Step 5 (removing the in-process hub) waits until prod has soaked on the new path.
+Realtime events are served by a separate service, `server/cmd/ws` (image `e2eetext-ws`, built from `server/Dockerfile.ws`; the container listens on `:8082` on the instance). The API no longer has a socket endpoint or an in-process hub (#178, step 5): it only publishes events to SNS and answers the WS service's token check. CloudFront must route `/api/v1/ws` to the WS service (`ws_service_enabled = true` in `envs/dev` and `envs/prod`); with it `false` that path reaches the API and answers `404`, so clients get no realtime events and fall back to REST.
 
 - **Events.** `ws.SNSPublisher` implements `ws.EventPublisher`: one SNS message per target user and event, body `{v, type, userId, eventId, ts, data}` where `data` is the exact socket frame (IDs and counts only). Publishing is asynchronous through a bounded buffer, so a slow SNS never blocks a response; failures are logged and never become API errors. A `chat.unread` frame over 200 KiB is cut to the most recently updated chats.
 - **Fan-out.** Each WS instance creates its own SQS queue (`WS_QUEUE_PREFIX` plus an instance id), lets the topic send to it, subscribes it with raw delivery and long-polls it. `/ready` turns green only after the subscription exists. Delivery is at-least-once and unordered; repeated event ids are dropped (10k ids, 5 minutes). On SIGTERM the instance unsubscribes and deletes its queue. A crashed instance leaves its queue behind (300 s message retention); the reaper Lambda for these is a later step.
 - **Auth.** The client opens `/api/v1/ws?token=...` on the WS service (or sends `Authorization: Bearer ...`). The WS service has no database, so it forwards the token to the main service (`GET {WS_API_URL}/api/v1/ws/auth`, 5 second timeout) and upgrades the socket only when that answers `200` with the user id. A rejected token gets `401`; if the main service cannot answer the client gets `503` and retries. Every connect makes one validation request, so a cache can later sit in front of it without touching the database. A socket is closed after 12 hours so the client reconnects and its token is checked again.
 - **Endpoints.** `GET /health` (liveness), `GET /ready`, `GET /api/v1/ws`.
 - **Terraform.** `terraform/modules/ws-events` (used by `envs/dev` and `envs/prod`) creates the SNS topic `e2eetext-{env}-events` and gives the instance role `sns:Publish` on it plus the queue and subscribe permissions the WS container needs. The `e2eetext-ws` ECR repository is created in `envs/shared`; `maintenance/ecr/build-and-push.sh` pushes the image and fails before building anything if the repository does not exist yet.
-- **Dual publish (step 3).** With `EVENTS_TOPIC_ARN` set on the API (optional in both `maintenance/ec2` compose files and `.env.example`; unset keeps today's behavior), every event goes to the in-process hub and to SNS (`ws.MultiPublisher`). The client needs no switch: step 4 moves the route in CloudFront, so the browser keeps using the same host and the origin check passes.
+- **Publishing.** The API publishes every event to SNS through `ws.SNSPublisher` when `EVENTS_TOPIC_ARN` is set (required on the instances; optional in the `maintenance/ec2` compose files and `.env.example` so local development works without AWS, where events are dropped via `ws.NopPublisher`). The client needs no switch: CloudFront routes the path, so the browser keeps using the same host and the origin check passes. Metrics: the API reports `RealtimeEventsPublished` and `RealtimeEventsFailed`; the WS service reports `WebSocketConnections` and `RealtimeFramesDelivered`.
 - **Parity metrics.** With CloudWatch metrics on, each node publishes the per-minute increase of `RealtimeFramesDelivered` (frames written to sockets; the API and every WS instance report it, dimension `NodeId`). The API also publishes `RealtimeEventsPublished` (accepted by SNS) and `RealtimeEventsFailed` (rejected by SNS, dropped from a full buffer, or not encodable). `RealtimeFramesDelivered` counts successful socket writes, so it only compares the two paths when clients are split evenly; event-level parity counters are a later step.
-- **CloudFront switch (step 4, dev and prod).** `maintenance/ec2/docker-compose.yml` has a `ws` service (compose profile `ws`, host port 8082, `WS_API_URL=http://server:8080`). `deploy.sh` enables the profile only when both `EVENTS_TOPIC_ARN` and `WS_QUEUE_PREFIX` (Terraform output `ws_queue_prefix`) are set in `.env` or `/etc/e2eetext/deploy.env`, and waits for `/ready`. `terraform/modules/ec2` opens `ws_service_port` to the CloudFront prefix list on a second security group (`<name>-cf-origin-ws`), because a second prefix-list rule does not fit in the 8081 group under the default 60-rule quota. `terraform/modules/static-site` takes `ws_origin_domain`, `ws_origin_http_port` and `ws_path_patterns` (default `/api/v1/ws`); when the domain is set, CloudFront adds a second origin and a behavior for that path ahead of `/api/*`. **Before enabling:** boot deploy only clones a missing checkout, and its fetch of `deploy.sh` and the CloudWatch overlay does not run when the checkout already has the CloudWatch `deploy.sh`, so an existing instance checkout keeps the old `deploy.sh` and compose file and the ws container never starts. Update the checkout on the instance by hand first (`git pull` in the repo root), add `EVENTS_TOPIC_ARN` and `WS_QUEUE_PREFIX` (Terraform outputs `events_topic_arn` and `ws_queue_prefix`; boot deploy does not write them) to `maintenance/ec2/.env` (not `/etc/e2eetext/deploy.env`: boot deploy rewrites that file to `IMAGE_TAG` and `CLOUDWATCH_LOGS_GROUP`, so the next association run drops the keys and a later `deploy.sh --remove-orphans` stops the ws container), and run `deploy.sh`; `wait_for_ws` allows 240 seconds for `/ready`. In `envs/dev` set `ws_service_enabled = true` (default `false`) only once `/ready` is healthy on port 8082, otherwise `/api/v1/ws` goes to a port with nothing listening. Rollback: set it back to `false` and apply; the path returns to the API's in-process hub, which keeps running until step 5. Soak in dev, then repeat for prod.
-- **Prod enablement.** `envs/prod` has the same `ws_events` module (topic `e2eetext-prod-events`, queue prefix `e2eetext-prod-ws-`), the same `ws_service_enabled` (default `false`) and `ws_service_port` variables, and outputs `events_topic_arn` and `ws_queue_prefix`. Applying it creates the topic, the IAM permissions and the `<name>-cf-origin-ws` security group; nothing routes to the new service until `ws_service_enabled = true`. Order for prod: apply with `ws_service_enabled = false`; update the checkout on the prod instance by hand (`git pull`), add `EVENTS_TOPIC_ARN` and `WS_QUEUE_PREFIX` from the outputs to `maintenance/ec2/.env` (not `/etc/e2eetext/deploy.env`, which boot deploy rewrites) and run `deploy.sh` (the API then dual-publishes and the ws container starts); check `/ready` on port 8082 and the parity metrics `RealtimeEventsPublished`, `RealtimeEventsFailed` and `RealtimeFramesDelivered`; only then set `ws_service_enabled = true` and apply. Rollback: set it back to `false` and apply.
-- **Not yet.** There are no WS alarms or queue-depth metrics, the reaper Lambda is missing, and the in-process hub is still in the API (step 5).
+- **CloudFront switch (step 4, dev and prod).** `maintenance/ec2/docker-compose.yml` has a `ws` service (compose profile `ws`, host port 8082, `WS_API_URL=http://server:8080`). `deploy.sh` enables the profile only when both `EVENTS_TOPIC_ARN` and `WS_QUEUE_PREFIX` (Terraform output `ws_queue_prefix`) are set in `.env` or `/etc/e2eetext/deploy.env`, and waits for `/ready`. `terraform/modules/ec2` opens `ws_service_port` to the CloudFront prefix list on a second security group (`<name>-cf-origin-ws`), because a second prefix-list rule does not fit in the 8081 group under the default 60-rule quota. `terraform/modules/static-site` takes `ws_origin_domain`, `ws_origin_http_port` and `ws_path_patterns` (default `/api/v1/ws`); when the domain is set, CloudFront adds a second origin and a behavior for that path ahead of `/api/*`. **Before enabling:** boot deploy only clones a missing checkout, and its fetch of `deploy.sh` and the CloudWatch overlay does not run when the checkout already has the CloudWatch `deploy.sh`, so an existing instance checkout keeps the old `deploy.sh` and compose file and the ws container never starts. Update the checkout on the instance by hand first (`git pull` in the repo root), add `EVENTS_TOPIC_ARN` and `WS_QUEUE_PREFIX` (Terraform outputs `events_topic_arn` and `ws_queue_prefix`; boot deploy does not write them) to `maintenance/ec2/.env` (not `/etc/e2eetext/deploy.env`: boot deploy rewrites that file to `IMAGE_TAG` and `CLOUDWATCH_LOGS_GROUP`, so the next association run drops the keys and a later `deploy.sh --remove-orphans` stops the ws container), and run `deploy.sh`; `wait_for_ws` allows 240 seconds for `/ready`. In `envs/dev` set `ws_service_enabled = true` (default `false`) only once `/ready` is healthy on port 8082, otherwise `/api/v1/ws` goes to a port with nothing listening. There is no rollback to an in-process hub any more (removed in step 5); to stop realtime delivery, stop the ws container.
+- **Prod enablement.** `envs/prod` has the same `ws_events` module (topic `e2eetext-prod-events`, queue prefix `e2eetext-prod-ws-`), the same `ws_service_enabled` (default `false`) and `ws_service_port` variables, and outputs `events_topic_arn` and `ws_queue_prefix`. Applying it creates the topic, the IAM permissions and the `<name>-cf-origin-ws` security group; nothing routes to the new service until `ws_service_enabled = true`. Order for prod: apply with `ws_service_enabled = false`; update the checkout on the prod instance by hand (`git pull`), add `EVENTS_TOPIC_ARN` and `WS_QUEUE_PREFIX` from the outputs to `maintenance/ec2/.env` (not `/etc/e2eetext/deploy.env`, which boot deploy rewrites) and run `deploy.sh` (the API then publishes to SNS and the ws container starts); check `/ready` on port 8082 and the metrics `RealtimeEventsPublished`, `RealtimeEventsFailed` and `RealtimeFramesDelivered`; only then set `ws_service_enabled = true` and apply.
+- **Not yet.** There are no WS alarms or queue-depth metrics, and the reaper Lambda is missing.
 
 ## Metrics
 
@@ -443,6 +442,12 @@ INTEGRATION_DATABASE_URL="postgres://messenger:messenger@127.0.0.1:55432/messeng
 Migrations run automatically on first connect. Tests skip (not fail) if
 `INTEGRATION_DATABASE_URL` (or `DATABASE_URL`) isn't set.
 
+The API publishes realtime events to SNS, so the harness points it at a
+local fake SNS endpoint (`AWS_ENDPOINT_URL`) that records each published
+event. The event tests read the frames published for a user from it; the
+WebSocket delivery itself is covered by the `ws` and `wsserver` unit tests and
+the Playwright suite.
+
 ### End-to-end tests (client, real browser)
 
 `client/e2e` drives a real Chromium browser through two independently
@@ -472,18 +477,17 @@ trips, real crypto, two full sign-ins) — on a loaded machine, prefer the
 Go integration suite above for quick iteration and treat this one as a
 pre-release sanity check.
 
-Set `E2E_LOCALSTACK_URL` (for example `http://127.0.0.1:4566`) to also run
-the separate WebSocket service: start localstack with SNS and SQS
+Set `E2E_LOCALSTACK_URL` (for example `http://127.0.0.1:4566`), which the
+suite requires because the API no longer serves the socket: the separate
+WebSocket service delivers events. Start localstack with SNS and SQS
 (`docker run -d -p 4566:4566 -e SERVICES=sns,sqs localstack/localstack:3.8.1`),
 then `global-setup.ts` creates the SNS topic, starts `server/cmd/ws` on
 `:8082`, gives the API `EVENTS_TOPIC_ARN` and `AWS_ENDPOINT_URL`, and
 proxies `/api/v1/ws` to the ws service (`E2E_WS_TARGET` in `vite.config.ts`,
 the same switch CloudFront makes). The golden-path spec then asserts Bob's
 browser receives a realtime frame and that the ws service's request log
-(teed to a file by `global-setup.ts`) shows the socket upgrade, so the API's
-in-process hub cannot satisfy it by itself. CI
-(`.github/workflows/e2e.yml`) runs with it on. Without the variable the API's
-in-process hub serves the WebSocket as before.
+(teed to a file by `global-setup.ts`) shows the socket upgrade. CI
+(`.github/workflows/e2e.yml`) starts localstack and sets the variable.
 
 `global-setup.ts` also seeds a "GoogleE2E" provider pointing at the same
 Google-shaped default mode as "OIDC" (GET-redirect authorize, static client
@@ -503,7 +507,7 @@ provider and `golden-path.spec.ts` untouched.
 
 ### Client dev proxy
 
-Vite proxies `/api` and `/health` to `http://localhost:8080`, so the browser uses a single origin (`localhost:5173`) during development.
+Vite proxies `/api` and `/health` to `http://localhost:8080`, so the browser uses a single origin (`localhost:5173`) during development. The API no longer serves the WebSocket, so `npm run dev` gets no realtime events (chats and messages show up when refetched over REST) unless the WS service runs too (`server/cmd/ws` with `EVENTS_TOPIC_ARN`, `WS_QUEUE_PREFIX` and `WS_API_URL`, for example against localstack) and `E2E_WS_TARGET=http://localhost:8082` is set for Vite, the same switch the e2e suite uses.
 
 ### Ports
 

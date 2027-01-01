@@ -1,5 +1,5 @@
-// Package metrics publishes this node's WebSocket connection count to
-// CloudWatch. Dataset-wide counts (messages, chats, users) are published by
+// Package metrics publishes this node's realtime metrics (WebSocket connection
+// count, event counters) to CloudWatch. Dataset-wide counts (messages, chats, users) are published by
 // the scheduled Lambda in lambdas/metrics, not by the server.
 package metrics
 
@@ -18,9 +18,8 @@ const (
 	// total is SUM across the NodeId dimension.
 	MetricWebSocketConnections = "WebSocketConnections"
 
-	// Realtime event counters (per interval, per node). During the dual
-	// publish phase of #178 the API reports the first three and the WebSocket
-	// service reports FramesDelivered, so the two paths can be compared.
+	// Realtime event counters (per interval, per node). The API reports the
+	// first two and the WebSocket service reports FramesDelivered.
 	MetricEventsPublished = "RealtimeEventsPublished"
 	MetricEventsFailed    = "RealtimeEventsFailed"
 	MetricFramesDelivered = "RealtimeFramesDelivered"
@@ -63,7 +62,8 @@ func (p *Publisher) AddCounter(name string, total func() int64) {
 }
 
 // NewPublisher builds a Publisher. count returns the current number of
-// WebSocket connections on this node. environment may be empty, in which case
+// WebSocket connections on this node; nil omits that metric (the API has no
+// sockets). environment may be empty, in which case
 // the Environment dimension is omitted.
 func NewPublisher(client PutMetricDataAPI, namespace, environment, nodeID string, count func() int, interval time.Duration, logger *slog.Logger) *Publisher {
 	if interval <= 0 {
@@ -109,13 +109,16 @@ func (p *Publisher) input(now time.Time) *cloudwatch.PutMetricDataInput {
 	if p.environment != "" {
 		dims = append([]types.Dimension{{Name: aws.String("Environment"), Value: aws.String(p.environment)}}, dims...)
 	}
-	data := []types.MetricDatum{{
-		MetricName: aws.String(MetricWebSocketConnections),
-		Dimensions: dims,
-		Timestamp:  aws.Time(now),
-		Unit:       types.StandardUnitCount,
-		Value:      aws.Float64(float64(p.count())),
-	}}
+	var data []types.MetricDatum
+	if p.count != nil {
+		data = append(data, types.MetricDatum{
+			MetricName: aws.String(MetricWebSocketConnections),
+			Dimensions: dims,
+			Timestamp:  aws.Time(now),
+			Unit:       types.StandardUnitCount,
+			Value:      aws.Float64(float64(p.count())),
+		})
+	}
 	for _, c := range p.counters {
 		total := c.total()
 		data = append(data, types.MetricDatum{

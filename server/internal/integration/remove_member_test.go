@@ -64,7 +64,7 @@ func TestGoldenPath_RemoveMember(t *testing.T) {
 		t.Fatalf("GET members as non-member: status %d, want 403", status)
 	}
 
-	bobConn := dialWS(t, h, bob)
+	bobConn := watchEvents(h, bob)
 
 	removePath := func(target *user) string {
 		return "/api/v1/chat/" + chat.ID + "/members/" + target.ID
@@ -88,7 +88,7 @@ func TestGoldenPath_RemoveMember(t *testing.T) {
 		Type   string `json:"type"`
 		ChatID string `json:"chatId"`
 	}
-	readWSEvent(t, bobConn, &event)
+	readEvent(t, bobConn, &event)
 	if event.Type != "chat.removed" || event.ChatID != chat.ID {
 		t.Fatalf("ws event = %+v, want chat.removed for %q", event, chat.ID)
 	}

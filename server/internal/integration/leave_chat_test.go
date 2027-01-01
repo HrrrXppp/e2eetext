@@ -22,7 +22,7 @@ func TestGoldenPath_LeaveChat(t *testing.T) {
 
 	// Leaving is the existing member-removal route with the caller as the target.
 	leavePathOf := func(u *user) string { return "/api/v1/chat/" + chat.ID + "/members/" + u.ID }
-	bobConn := dialWS(t, h, bob)
+	bobConn := watchEvents(h, bob)
 
 	// A plain member leaves; their rows are gone and the others are untouched.
 	if resp := h.do(http.MethodDelete, leavePathOf(bob), nil, bob, nil); resp.StatusCode != http.StatusNoContent {
@@ -32,7 +32,7 @@ func TestGoldenPath_LeaveChat(t *testing.T) {
 		Type   string `json:"type"`
 		ChatID string `json:"chatId"`
 	}
-	readWSEvent(t, bobConn, &event)
+	readEvent(t, bobConn, &event)
 	if event.Type != "chat.removed" || event.ChatID != chat.ID {
 		t.Fatalf("ws event = %+v, want chat.removed for %q", event, chat.ID)
 	}

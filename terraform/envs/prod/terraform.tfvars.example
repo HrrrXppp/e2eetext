@@ -136,5 +136,5 @@ rds_maintenance_window      = "sun:04:30-sun:05:30"
 # rds_performance_insights_enabled, rds_enabled_cloudwatch_logs_exports.
 
 # Route CloudFront /api/v1/ws to the separate WebSocket service (#178 prod).
-# Deploy the ws container first; set back to false to roll back.
+# Deploy the ws container first. The API no longer serves /api/v1/ws, so keep this true.
 # ws_service_enabled = true

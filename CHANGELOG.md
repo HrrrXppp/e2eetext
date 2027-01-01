@@ -25,6 +25,21 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 - The request logger no longer logs `/ready` (any method) when the status is 200; non-200 responses are still logged on every call (#191).
 
+## [0.5.18](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2027-01-01
+
+### Removed
+
+#### Server
+
+- Step 5 of #178: the in-process WebSocket hub is gone from the API. `GET /api/v1/ws` no longer exists on the API (the separate WebSocket service serves it; CloudFront routes the path there with `ws_service_enabled = true`), `ws.MultiPublisher` and the hub's event methods are removed, and the API publishes events only to SNS. Without `EVENTS_TOPIC_ARN` (local development) events are dropped by `ws.NopPublisher`. The API's CloudWatch publisher now reports only `RealtimeEventsPublished` and `RealtimeEventsFailed`; `WebSocketConnections` and `RealtimeFramesDelivered` come from the WebSocket service.
+
+### Changed
+
+#### Tooling & deployment
+
+- The Playwright e2e suite now requires `E2E_LOCALSTACK_URL` and always runs the WebSocket service. The Go integration suite points the API at a fake SNS endpoint and reads events from it instead of dialing a socket.
+- Terraform `ws_service_enabled` descriptions and examples no longer offer a rollback to the in-process hub.
+
 ## [0.5.17](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2027-01-01
 
 ### Added

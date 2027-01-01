@@ -33,6 +33,7 @@ type harness struct {
 	server *httptest.Server
 	db     *sql.DB
 	oidc   *mockOIDCIssuer
+	events *fakeSNS
 }
 
 // newHarness requires a reachable Postgres via the INTEGRATION_DATABASE_URL
@@ -78,9 +79,15 @@ func newHarness(t *testing.T) *harness {
 
 	seedOIDCProvider(t, db, oidcIssuer.URL())
 
+	// The API publishes realtime events to SNS; a local fake stands in for it
+	// so tests can assert on what would reach the WebSocket service.
+	events := newFakeSNS(t)
+
 	cfg := config.Config{
-		Addr:        "127.0.0.1:0",
-		DatabaseURL: databaseURL,
+		Addr:           "127.0.0.1:0",
+		DatabaseURL:    databaseURL,
+		EventsTopicARN: "arn:aws:sns:us-east-1:000000000000:integration-events",
+		EventPublisher: config.DefaultEventPublisher(),
 		OAuthCredentials: map[string]config.OAuthCredential{
 			"mock": {ClientID: mockOAuthClientID, ClientSecret: "unused-in-tests"},
 		},
@@ -99,8 +106,10 @@ func newHarness(t *testing.T) *harness {
 
 	server := httptest.NewServer(application.Handler())
 	t.Cleanup(server.Close)
+	// Runs before server.Close: drains events still queued for SNS.
+	t.Cleanup(application.Close)
 
-	return &harness{t: t, server: server, db: db, oidc: oidcIssuer}
+	return &harness{t: t, server: server, db: db, oidc: oidcIssuer, events: events}
 }
 
 // resetData truncates every table this test suite touches so runs are

@@ -300,19 +300,6 @@ func (s *AuthService) AuthenticateRequest(r *http.Request) (TokenUser, error) {
 	return s.authenticateRawToken(r.Context(), rawToken)
 }
 
-func (s *AuthService) AuthenticateWebSocket(r *http.Request) (TokenUser, error) {
-	rawToken := strings.TrimSpace(r.URL.Query().Get("token"))
-	if rawToken == "" {
-		var err error
-		rawToken, err = bearerToken(r)
-		if err != nil {
-			return TokenUser{}, err
-		}
-	}
-
-	return s.authenticateRawToken(r.Context(), rawToken)
-}
-
 func (s *AuthService) authenticateRawToken(ctx context.Context, rawToken string) (TokenUser, error) {
 	user, err := s.VerifyIDToken(ctx, rawToken)
 	if err == nil {

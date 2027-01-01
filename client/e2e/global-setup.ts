@@ -225,41 +225,45 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     }),
   );
 
-  // Optional: with E2E_LOCALSTACK_URL (SNS and SQS emulator) set, the API
-  // publishes events to SNS and a separate ws service (cmd/ws) delivers them;
-  // the client's WebSocket path is routed to it, as CloudFront does in dev and
-  // prod. Without it, the API's in-process hub serves the WebSocket.
+  // The API publishes events to SNS and the separate ws service (cmd/ws)
+  // delivers them to sockets; the API no longer serves /api/v1/ws itself. The
+  // client's WebSocket path is routed to the ws service, as CloudFront does in
+  // dev and prod. localstack (SNS and SQS) stands in for AWS.
   const localstackURL = process.env.E2E_LOCALSTACK_URL;
-  const awsEnv: NodeJS.ProcessEnv = {};
-  if (localstackURL) {
-    awsEnv.AWS_ENDPOINT_URL = localstackURL;
-    awsEnv.AWS_REGION = "us-east-1";
-    awsEnv.AWS_ACCESS_KEY_ID = "test";
-    awsEnv.AWS_SECRET_ACCESS_KEY = "test";
-    awsEnv.EVENTS_TOPIC_ARN = await createEventsTopic(localstackURL);
-
-    const wsService = spawnLogged("ws", "go", ["run", "./cmd/ws"], {
-      cwd: SERVER_DIR,
-      env: {
-        ...process.env,
-        ...awsEnv,
-        CONFIG_PATH: configPath,
-        WS_ADDR: ":8082",
-        WS_QUEUE_PREFIX: "e2eetext-e2e-ws-",
-        WS_API_URL: SERVER_URL,
-      },
-    });
-    children.push(wsService);
-    // Tee the ws service's request log to a file so the spec can assert the
-    // browser's socket upgrade was served by it, not by the API's hub.
-    const wsLogPath = path.join(tmpDir, "ws.log");
-    const wsLog = createWriteStream(wsLogPath);
-    wsService.stdout?.on("data", (chunk: Buffer) => wsLog.write(chunk));
-    process.env.E2E_WS_LOG = wsLogPath;
-    await waitForHttp(`${WS_SERVICE_URL}/ready`, 120_000, "ws service");
-    process.env.E2E_WS_TARGET = WS_SERVICE_URL;
-    process.env.E2E_WS_SERVICE = "1";
+  if (!localstackURL) {
+    throw new Error(
+      "E2E_LOCALSTACK_URL is required: the API publishes realtime events to SNS for the ws service " +
+        "(docker run -d -p 4566:4566 -e SERVICES=sns,sqs localstack/localstack:3.8.1)",
+    );
   }
+  const awsEnv: NodeJS.ProcessEnv = {
+    AWS_ENDPOINT_URL: localstackURL,
+    AWS_REGION: "us-east-1",
+    AWS_ACCESS_KEY_ID: "test",
+    AWS_SECRET_ACCESS_KEY: "test",
+    EVENTS_TOPIC_ARN: await createEventsTopic(localstackURL),
+  };
+
+  const wsService = spawnLogged("ws", "go", ["run", "./cmd/ws"], {
+    cwd: SERVER_DIR,
+    env: {
+      ...process.env,
+      ...awsEnv,
+      CONFIG_PATH: configPath,
+      WS_ADDR: ":8082",
+      WS_QUEUE_PREFIX: "e2eetext-e2e-ws-",
+      WS_API_URL: SERVER_URL,
+    },
+  });
+  children.push(wsService);
+  // Tee the ws service's request log to a file so the spec can assert the
+  // browser's socket upgrade was served by it.
+  const wsLogPath = path.join(tmpDir, "ws.log");
+  const wsLog = createWriteStream(wsLogPath);
+  wsService.stdout?.on("data", (chunk: Buffer) => wsLog.write(chunk));
+  process.env.E2E_WS_LOG = wsLogPath;
+  await waitForHttp(`${WS_SERVICE_URL}/ready`, 120_000, "ws service");
+  process.env.E2E_WS_TARGET = WS_SERVICE_URL;
 
   const goServer = spawnLogged("server", "go", ["run", "./cmd/messenger"], {
     cwd: SERVER_DIR,
