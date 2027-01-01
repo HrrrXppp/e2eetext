@@ -15,7 +15,7 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 #### Tooling & deployment
 
-- Part 2 of the prod enablement for #178: the Playwright e2e suite can run the separate WebSocket service against localstack (SNS and SQS). With `E2E_LOCALSTACK_URL` set, `client/e2e/global-setup.ts` creates the topic, starts `cmd/ws`, gives the API `EVENTS_TOPIC_ARN`, and `vite.config.ts` proxies `/api/v1/ws` to it (`E2E_WS_TARGET`). The golden-path spec asserts a realtime frame arrives. The e2e workflow starts localstack and sets the variable.
+- Part 2 of the prod enablement for #178: the Playwright e2e suite can run the separate WebSocket service against localstack (SNS and SQS). With `E2E_LOCALSTACK_URL` set, `client/e2e/global-setup.ts` creates the topic, starts `cmd/ws`, gives the API `EVENTS_TOPIC_ARN`, and `vite.config.ts` proxies `/api/v1/ws` to it (`E2E_WS_TARGET`). The golden-path spec asserts a realtime frame arrives and that the ws service's request log shows the socket upgrade. The e2e workflow starts localstack and sets the variable.
 
 ## [0.5.16](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2026-12-31
 

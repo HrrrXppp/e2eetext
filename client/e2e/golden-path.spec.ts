@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
@@ -128,6 +129,13 @@ test("two real browsers sign in, create a chat, and exchange an E2EE message", a
           timeout: 15_000,
         })
         .toBe(true);
+
+      // The API still dual-publishes to its in-process hub, so a frame alone
+      // does not tell the two apart. The ws service logs every request it
+      // serves; the upgrade must appear there (the Vite proxy routed the
+      // socket to it rather than falling through to /api on the API).
+      const wsLog = readFileSync(process.env.E2E_WS_LOG ?? "", "utf8");
+      expect(wsLog).toContain('"path":"/api/v1/ws"');
     }
   } finally {
     await aliceContext.close();
