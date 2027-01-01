@@ -11,6 +11,14 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 
 ## [NEXT RELEASE]
 
+### Added
+
+- WS service logs go to CloudWatch (#191): the `ws` container ships to its own group `/e2eetext/<env>/ws` through a separate overlay (`docker-compose.cloudwatch-ws.yml`), enabled by `CLOUDWATCH_LOGS_GROUP_WS`. Terraform creates the group in `modules/server-logs`, passes it to `modules/ec2` (`ws_log_group_name`), and extends the instance role.
+
+### Changed
+
+- The request log skips `/ready` (all methods) when it answers 200, and logs it on every other status (#191).
+
 ## [0.5.17](https://github.com/HrrrXppp/e2eetext/compare/main...HEAD) - 2027-01-01
 
 ### Added

@@ -1,0 +1,18 @@
+# Optional overlay (#191): ship the ws container's stdout (structured JSON
+# logs) to its own CloudWatch log group. deploy.sh adds this file only when
+# CLOUDWATCH_LOGS_GROUP_WS is set (from .env or /etc/e2eetext/deploy.env,
+# which Terraform writes). It is separate from docker-compose.cloudwatch.yml
+# so the server overlay never references an unset variable. Same driver
+# options as the server overlay; the group is created by Terraform.
+
+services:
+  ws:
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION}
+        awslogs-group: ${CLOUDWATCH_LOGS_GROUP_WS}
+        awslogs-create-group: "false"
+        tag: "{{.Name}}/{{.ID}}"
+        mode: non-blocking
+        max-buffer-size: 4m

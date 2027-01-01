@@ -19,6 +19,16 @@ resource "aws_cloudwatch_log_group" "server" {
   tags = var.tags
 }
 
+# Separate group for the WebSocket service container (#191), so its logs can
+# be searched and retained apart from the API's. Same retention and KMS key.
+resource "aws_cloudwatch_log_group" "ws" {
+  name              = "/e2eetext/${var.environment}/ws"
+  retention_in_days = var.retention_in_days
+  kms_key_id        = var.kms_key_id != "" ? var.kms_key_id : null
+
+  tags = var.tags
+}
+
 # One metric per environment (dev and prod share the namespace). No dimensions:
 # CloudWatch does not allow a default value together with dimensions, and the
 # default of 0 keeps the metric continuous so the alarm can recover to OK.

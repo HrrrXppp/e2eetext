@@ -97,6 +97,12 @@ variable "log_group_name" {
   default     = ""
 }
 
+variable "ws_log_group_name" {
+  description = "CloudWatch Logs group the separate WebSocket service container ships its logs to (#191). When non-empty, boot deploy writes CLOUDWATCH_LOGS_GROUP_WS into /etc/e2eetext/deploy.env so deploy.sh adds the ws awslogs overlay. Leave empty to keep Docker's default json-file driver. When the module also creates the IAM role, the role gets logs:CreateLogStream and logs:PutLogEvents on this group only."
+  type        = string
+  default     = ""
+}
+
 variable "tags" {
   description = "Tags applied to the instance, security group, and IAM role/instance profile."
   type        = map(string)

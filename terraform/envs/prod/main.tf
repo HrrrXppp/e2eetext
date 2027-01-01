@@ -100,6 +100,8 @@ module "ec2" {
   # Read from the module (not the local) so the group exists before the
   # instance role policy and the SSM association that use it.
   log_group_name = var.server_logs_enabled ? module.server_logs[0].log_group_name : ""
+  # #191: the ws container logs to its own group in the same module.
+  ws_log_group_name = var.server_logs_enabled ? module.server_logs[0].ws_log_group_name : ""
 
   tags = var.tags
 }

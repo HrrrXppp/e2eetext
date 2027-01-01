@@ -150,3 +150,51 @@ func TestLogging_HealthConcurrent(t *testing.T) {
 		t.Fatalf("got %d lines, want 1", got)
 	}
 }
+
+func TestLogging_ReadyLoggedOnlyWhenNotOK(t *testing.T) {
+	tests := []struct {
+		name       string
+		method     string
+		status     int
+		wantLogged bool
+	}{
+		{"get 200 skipped", http.MethodGet, http.StatusOK, false},
+		{"head 200 skipped", http.MethodHead, http.StatusOK, false},
+		{"post 200 skipped", http.MethodPost, http.StatusOK, false},
+		{"get 503 logged", http.MethodGet, http.StatusServiceUnavailable, true},
+		{"head 503 logged", http.MethodHead, http.StatusServiceUnavailable, true},
+		{"post 500 logged", http.MethodPost, http.StatusInternalServerError, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logBuf bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
+			handler := Logging(logger)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tt.status)
+			}))
+
+			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(tt.method, "/ready", nil))
+
+			if got := logBuf.Len() > 0; got != tt.wantLogged {
+				t.Fatalf("logged = %v, want %v (log %q)", got, tt.wantLogged, logBuf.String())
+			}
+			if tt.wantLogged && !strings.Contains(logBuf.String(), `"msg":"request"`) {
+				t.Fatalf("log = %q, want a request record", logBuf.String())
+			}
+		})
+	}
+}
+
+func TestLogging_ReadyDefaultOKIsSkipped(t *testing.T) {
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
+	handler := Logging(logger)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/ready", nil))
+
+	if logBuf.Len() != 0 {
+		t.Fatalf("log = %q, want none", logBuf.String())
+	}
+}

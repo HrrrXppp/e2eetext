@@ -199,17 +199,20 @@ data "aws_region" "current" {}
 data "aws_caller_identity" "current" {}
 
 data "aws_iam_policy_document" "put_logs" {
-  count = var.create_iam_instance_profile && var.log_group_name != "" ? 1 : 0
+  count = var.create_iam_instance_profile && (var.log_group_name != "" || var.ws_log_group_name != "") ? 1 : 0
 
   statement {
     effect    = "Allow"
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-    resources = ["arn:aws:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:log-group:${var.log_group_name}:*"]
+    resources = [
+      for g in compact([var.log_group_name, var.ws_log_group_name]) :
+      "arn:aws:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:log-group:${g}:*"
+    ]
   }
 }
 
 resource "aws_iam_role_policy" "put_logs" {
-  count = var.create_iam_instance_profile && var.log_group_name != "" ? 1 : 0
+  count = var.create_iam_instance_profile && (var.log_group_name != "" || var.ws_log_group_name != "") ? 1 : 0
 
   name   = "put-logs"
   role   = aws_iam_role.this[0].id

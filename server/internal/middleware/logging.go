@@ -69,7 +69,8 @@ func (w *responseWriter) Write(b []byte) (int, error) {
 }
 
 // Logging logs every request, except GET /health, which is logged only when
-// its status changes (and once for the first probe after startup).
+// its status changes (and once for the first probe after startup), and /ready
+// (any method), which is logged only when its status is not 200 (#191).
 func Logging(logger *slog.Logger) func(http.Handler) http.Handler {
 	health := &healthTracker{}
 	return func(next http.Handler) http.Handler {
@@ -98,6 +99,9 @@ func Logging(logger *slog.Logger) func(http.Handler) http.Handler {
 					attrs = append(attrs, "from", from)
 				}
 				logger.Info("health state changed", attrs...)
+				return
+			}
+			if r.URL.Path == "/ready" && status == http.StatusOK {
 				return
 			}
 			logger.Info("request",
