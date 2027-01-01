@@ -67,6 +67,24 @@ module "server_logs" {
   tags = var.tags
 }
 
+# ws service logs (#191): own log group, same retention and KMS key, no error
+# alarm (the server alarm covers the API).
+module "ws_logs" {
+  source = "../../modules/server-logs"
+  count  = var.server_logs_enabled ? 1 : 0
+
+  name              = "${var.name_prefix}-ws"
+  environment       = "dev"
+  log_group_name    = "/e2eetext/dev/ws"
+  retention_in_days = var.server_logs_retention_days
+  kms_key_id        = var.server_logs_kms_key_id
+  metrics_namespace = var.metrics_namespace
+
+  alarm_enabled = false
+
+  tags = var.tags
+}
+
 module "ec2" {
   source = "../../modules/ec2"
 
@@ -103,6 +121,9 @@ module "ec2" {
   # Read from the module (not the local) so the group exists before the
   # instance role policy and the SSM association that use it.
   log_group_name = var.server_logs_enabled ? module.server_logs[0].log_group_name : ""
+
+  # #191: the ws container logs to its own group.
+  log_group_name_ws = var.server_logs_enabled ? module.ws_logs[0].log_group_name : ""
 
   tags = var.tags
 }

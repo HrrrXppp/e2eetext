@@ -359,7 +359,9 @@ Production logs are kept in **Amazon CloudWatch Logs**. The server writes struct
 
 - **Server log group:** `/e2eetext/<env>/server` (for example `/e2eetext/prod/server`), created by `terraform/modules/server-logs` with 30 days of retention (`server_logs_retention_days`) and an optional KMS key (`server_logs_kms_key_id`). Each container writes its own stream, named `<container name>/<container id>`.
 - **How it is switched on:** `maintenance/ec2/deploy.sh` adds the overlay `maintenance/ec2/docker-compose.cloudwatch.yml` only when `CLOUDWATCH_LOGS_GROUP` is set. On Terraform-managed instances the boot deploy writes that variable into `/etc/e2eetext/deploy.env` (`log_group_name` on `terraform/modules/ec2`). For a hand-managed instance, set it in `maintenance/ec2/.env`. Without it, Docker keeps the default `json-file` driver. On an existing checkout (boot deploy never pulls one), the boot deploy fetches only the overlay and `deploy.sh` from the configured branch when logging is enabled and the overlay is missing or `deploy.sh` does not yet mention `CLOUDWATCH_LOGS_GROUP`. Once both files are present, later changes to them are not pulled automatically; update the checkout by hand. If that fetch fails the server stays on `json-file`. The overlay sets the log options `mode: non-blocking` and `max-buffer-size: 4m` under `options`, so a CloudWatch outage drops buffered lines instead of stalling the server. `docker logs` and `docker compose logs` keep working on the box.
-- **Permissions:** the instance role gets `logs:CreateLogStream` and `logs:PutLogEvents` on that one log group only. The group is pre-created, so `logs:CreateLogGroup` is not granted.
+- **WS service log group (#191):** the separate `ws` container ships to its own group `/e2eetext/<env>/ws` (module `ws_logs` in `envs/dev` and `envs/prod`, same retention and KMS key as the server group, no error alarm, created together with the server group by `server_logs_enabled`). `terraform/modules/ec2` takes `log_group_name_ws`; boot deploy writes `CLOUDWATCH_LOGS_GROUP_WS` into `/etc/e2eetext/deploy.env`, and `deploy.sh` then adds the overlay `maintenance/ec2/docker-compose.cloudwatch-ws.yml` (same `non-blocking`, `4m` options). Without the variable, ws stays on `json-file`. For a hand-managed instance, set `CLOUDWATCH_LOGS_GROUP_WS` in `maintenance/ec2/.env`. Boot deploy fetches the ws overlay and `deploy.sh` on an existing checkout under the same rule as the server overlay. Apply Terraform as a separate reviewed step.
+- **Probe logging:** the request log skips `GET`/`HEAD /health` unless its status changes, and skips `/ready` (any method) while the status is 200. A non-200 `/ready` is logged on every call.
+- **Permissions:** the instance role gets `logs:CreateLogStream` and `logs:PutLogEvents` on the server log group and, when set, the ws log group only. The group is pre-created, so `logs:CreateLogGroup` is not granted.
 - **Dev:** off by default. Set `server_logs_enabled = true` in `terraform/envs/dev` to opt in (group `/e2eetext/dev/server`). Prod defaults to on.
 - **Database logs:** prod exports the RDS `postgresql` and `upgrade` logs (`rds_enabled_cloudwatch_logs_exports`, set to `[]` to turn off). The groups `/aws/rds/instance/<identifier>/<type>` are managed by `terraform/modules/rds` with `rds_cloudwatch_logs_retention_days` (default 30) so RDS does not create them with no expiry. Enabling exports modifies the live instance: apply it as a separate, reviewed `terraform apply`. If a group already exists, import it first (`terraform import 'module.rds.aws_cloudwatch_log_group.export["postgresql"]' /aws/rds/instance/<identifier>/postgresql`).
 - **Error alarm:** a metric filter on `{ $.level = "ERROR" }` publishes `ServerErrorLogs-<env>` (namespace `E2EEText/Messenger`). The alarm `<name_prefix>-server-errors` fires at 1 or more error lines in 5 minutes (`alarm_threshold`, `alarm_period_seconds` in the module) and notifies the SNS topic `<name_prefix>-server-errors`. Set `server_logs_alarm_email` to subscribe an address (AWS emails a confirmation that must be accepted), or subscribe to the topic out of band. `server_logs_alarm_enabled = false` skips the filter, alarm, and topic.
@@ -633,6 +635,7 @@ Edit `maintenance/ec2/.env`:
 | `METRICS_CLOUDWATCH_NAMESPACE` | optional, e.g. `E2EEText/Messenger` — enables [CloudWatch metrics](#metrics) |
 | `METRICS_ENVIRONMENT` | optional, `dev` or `prod` |
 | `CLOUDWATCH_LOGS_GROUP` | optional, e.g. `/e2eetext/prod/server` — ships server logs to [CloudWatch Logs](#logs-in-cloudwatch) |
+| `CLOUDWATCH_LOGS_GROUP_WS` | optional, e.g. `/e2eetext/prod/ws` — ships the ws container logs to its own [CloudWatch Logs](#logs-in-cloudwatch) group |
 
 Edit `maintenance/ec2/config/config.json` with Google OAuth `client_id` and `client_secret`. `sitemap.hosts` and `sitemap.paths` in that file are the public names and pages written into `/sitemap.xml`; copy them from `config.example.json` when the file was created before that object existed. Omitting `sitemap` keeps the built-in list (`e2eetext.com`, `.io`, `.net`, `.org`, `dev.e2eetext.com`, and `/`, `/privacy`, `/terms`, `/roadmap`, `/encryption`, plus the `/guides/` pages and `/contact`). An older `sitemap.paths` that stops at `/roadmap` still gains `/encryption`, `/contact`, and any guide path it does not already name. `/robots.txt` allows the whole site and names that sitemap.
 
@@ -718,6 +721,7 @@ The first query should list `purge-expired-messages` as active. The second shoul
 | `maintenance/ecr/build-and-push.sh` | Build locally and push to ECR |
 | `maintenance/ec2/docker-compose.yml` | Pull ECR images; expose 8080/8081 for ALB |
 | `maintenance/ec2/docker-compose.cloudwatch.yml` | Optional overlay: ship server logs to CloudWatch ([Logs in CloudWatch](#logs-in-cloudwatch)) |
+| `maintenance/ec2/docker-compose.cloudwatch-ws.yml` | Optional overlay: ship ws container logs to their own CloudWatch group |
 | `maintenance/ec2/deploy.sh` | ECR login, pull, and start on EC2 |
 | `maintenance/ec2/e2eetext.service` | systemd unit template (boot pull + start) |
 | `maintenance/ec2/install-boot-service.sh` | Install/enable the boot unit on the instance |
@@ -800,7 +804,7 @@ terraform/
 │   ├── network/         # data-source lookup of the VPC/subnets to deploy into
 │   ├── ec2/              # instance + security groups + IAM instance profile
 │   ├── static-site/      # S3 bucket + CloudFront for the client and the API origin
-│   ├── server-logs/      # server CloudWatch log group, error metric filter, alarm, SNS topic
+│   ├── server-logs/      # server (and ws) CloudWatch log group, error metric filter, alarm, SNS topic
 │   └── rds/              # DB instance + subnet group + security group + pg_cron parameter group
 └── envs/
     ├── shared/          # root config instantiating ecr + github-oidc (Phase 1)

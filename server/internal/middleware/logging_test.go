@@ -150,3 +150,45 @@ func TestLogging_HealthConcurrent(t *testing.T) {
 		t.Fatalf("got %d lines, want 1", got)
 	}
 }
+
+func TestLogging_ReadyLoggedOnlyWhenNotOK(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost} {
+		for _, tc := range []struct {
+			status  int
+			wantLog bool
+		}{
+			{http.StatusOK, false},
+			{http.StatusServiceUnavailable, true},
+		} {
+			var logBuf bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
+			handler := Logging(logger)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.status)
+			}))
+			// Twice: a failing probe is logged on every call, not only on change.
+			for range 2 {
+				handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, "/ready", nil))
+			}
+			lines := strings.Count(logBuf.String(), "\n")
+			want := 0
+			if tc.wantLog {
+				want = 2
+			}
+			if lines != want {
+				t.Fatalf("%s /ready status %d: %d log lines, want %d", method, tc.status, lines, want)
+			}
+		}
+	}
+}
+
+func TestLogging_ReadyDefaultOKIsNotLogged(t *testing.T) {
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
+	handler := Logging(logger)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/ready", nil))
+	if logBuf.Len() != 0 {
+		t.Fatalf("implicit 200 on /ready was logged: %s", logBuf.String())
+	}
+}

@@ -68,8 +68,10 @@ func (w *responseWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
-// Logging logs every request, except GET /health, which is logged only when
-// its status changes (and once for the first probe after startup).
+// Logging logs every request, except two probes. GET/HEAD /health is logged
+// only when its status changes (and once for the first probe after startup).
+// /ready, for any method, is logged only when its status is not 200, so a
+// failing readiness probe shows up on every call and a healthy one is silent.
 func Logging(logger *slog.Logger) func(http.Handler) http.Handler {
 	health := &healthTracker{}
 	return func(next http.Handler) http.Handler {
@@ -80,6 +82,9 @@ func Logging(logger *slog.Logger) func(http.Handler) http.Handler {
 			status := wrapped.status
 			if status == 0 {
 				status = http.StatusOK
+			}
+			if r.URL.Path == "/ready" && status == http.StatusOK {
+				return
 			}
 			if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == "/health" {
 				from, first, changed := health.observe(status)
