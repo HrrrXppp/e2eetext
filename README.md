@@ -472,12 +472,14 @@ pre-release sanity check.
 
 Set `E2E_LOCALSTACK_URL` (for example `http://127.0.0.1:4566`) to also run
 the separate WebSocket service: start localstack with SNS and SQS
-(`docker run -d -p 4566:4566 -e SERVICES=sns,sqs localstack/localstack:3`),
+(`docker run -d -p 4566:4566 -e SERVICES=sns,sqs localstack/localstack:3.8.1`),
 then `global-setup.ts` creates the SNS topic, starts `server/cmd/ws` on
 `:8082`, gives the API `EVENTS_TOPIC_ARN` and `AWS_ENDPOINT_URL`, and
 proxies `/api/v1/ws` to the ws service (`E2E_WS_TARGET` in `vite.config.ts`,
 the same switch CloudFront makes). The golden-path spec then asserts Bob's
-browser receives a realtime frame, which only this path can deliver. CI
+browser receives a realtime frame and that the ws service's request log
+(teed to a file by `global-setup.ts`) shows the socket upgrade, so the API's
+in-process hub cannot satisfy it by itself. CI
 (`.github/workflows/e2e.yml`) runs with it on. Without the variable the API's
 in-process hub serves the WebSocket as before.
 

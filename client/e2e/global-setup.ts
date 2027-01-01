@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { createWriteStream, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -250,6 +250,12 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       },
     });
     children.push(wsService);
+    // Tee the ws service's request log to a file so the spec can assert the
+    // browser's socket upgrade was served by it, not by the API's hub.
+    const wsLogPath = path.join(tmpDir, "ws.log");
+    const wsLog = createWriteStream(wsLogPath);
+    wsService.stdout?.on("data", (chunk: Buffer) => wsLog.write(chunk));
+    process.env.E2E_WS_LOG = wsLogPath;
     await waitForHttp(`${WS_SERVICE_URL}/ready`, 120_000, "ws service");
     process.env.E2E_WS_TARGET = WS_SERVICE_URL;
     process.env.E2E_WS_SERVICE = "1";
