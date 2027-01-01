@@ -10,5 +10,5 @@ output "log_group_arn" {
 
 output "alarm_topic_arn" {
   description = "SNS topic the error alarm publishes to, or null when the alarm is disabled."
-  value       = var.alarm_enabled ? aws_sns_topic.alarm[0].arn : null
+  value       = var.alarm_enabled ? local.topic_arn : null
 }

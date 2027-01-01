@@ -16,6 +16,8 @@ On branches that are not yet merged to `main`, use `NEXT RELEASE` as the changel
 #### Tooling & deployment
 
 - ws service logs go to CloudWatch (#191): new overlay `maintenance/ec2/docker-compose.cloudwatch-ws.yml`, `CLOUDWATCH_LOGS_GROUP_WS`, a `/e2eetext/<env>/ws` log group (`ws_logs` module in `envs/dev` and `envs/prod`), and `log_group_name_ws` on `terraform/modules/ec2` (boot deploy variable and instance role permission).
+- ws error alarm (#191): `ws_logs` has its own `{ $.level = "ERROR" }` filter and alarm (metric `WsErrorLogs-<env>`) that notifies the server alarm topic; `terraform/modules/server-logs` gains `error_metric_name` and `alarm_topic_arn`.
+- `deploy.sh` and boot deploy add the ws overlay only when the checkout's `docker-compose.yml` defines `ws`.
 
 ### Changed
 

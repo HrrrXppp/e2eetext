@@ -188,7 +188,10 @@ if [ "$START_NOW" = "true" ]; then
     if [ -n "$LOG_GROUP" ] && [ -f "$REPO_ROOT/maintenance/ec2/docker-compose.cloudwatch.yml" ]; then
       COMPOSE_ARGS="$COMPOSE_ARGS -f $REPO_ROOT/maintenance/ec2/docker-compose.cloudwatch.yml"
     fi
-    if [ -n "$LOG_GROUP_WS" ] && [ -f "$REPO_ROOT/maintenance/ec2/docker-compose.cloudwatch-ws.yml" ]; then
+    # Only when the base compose file defines ws; an older checkout has no such
+    # service and the overlay would declare an incomplete one.
+    if [ -n "$LOG_GROUP_WS" ] && [ -f "$REPO_ROOT/maintenance/ec2/docker-compose.cloudwatch-ws.yml" ] \
+      && grep -q '^  ws:' "$COMPOSE"; then
       COMPOSE_ARGS="$COMPOSE_ARGS -f $REPO_ROOT/maintenance/ec2/docker-compose.cloudwatch-ws.yml"
     fi
     # shellcheck disable=SC2086
