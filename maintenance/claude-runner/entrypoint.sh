@@ -81,16 +81,59 @@ sync_repo() {
 	fi
 	git reset --hard HEAD
 	git clean -fd
-	git fetch origin
+	git fetch origin --prune
 	git checkout main
 	git reset --hard origin/main
 }
 
+# Each dispatched per-ticket agent gets its own worktree under
+# .claude/worktrees/ (the worktree.bgIsolation setting in .claude/settings.json)
+# and nothing ever removes it afterwards -- `git clean` refuses to descend
+# into a nested worktree ("Skipping repository ..."), so they accumulate
+# forever. Once a ticket's branch is gone from origin (merged and
+# auto-deleted, or closed and deleted by hand), its worktree has nothing
+# left to do; remove it. `sync_repo`'s `--prune` fetch above keeps the
+# local origin/* tracking refs this check relies on up to date.
+prune_stale_worktrees() {
+	local wt_path branch
+	while IFS= read -r wt_path; do
+		[ -n "$wt_path" ] || continue
+		case "$wt_path" in
+			*/.claude/worktrees/*) ;;
+			*) continue ;; # never touch the main checkout itself
+		esac
+		branch=$(git -C "$wt_path" symbolic-ref --quiet --short HEAD || true)
+		if [ -z "$branch" ]; then
+			continue # detached HEAD, e.g. a worktree still being set up -- leave it
+		fi
+		if git show-ref --quiet --verify "refs/remotes/origin/$branch"; then
+			continue # branch still open on origin
+		fi
+		# Only prune when nothing can be lost: the branch must have been pushed
+		# (its upstream is now [gone], or its tip is already contained in
+		# origin/main) -- a never-pushed branch also lacks an origin ref, but
+		# its local commits exist nowhere else -- and the worktree must be clean.
+		if [ "$(git for-each-ref --format='%(upstream:track)' "refs/heads/$branch")" != "[gone]" ] \
+			&& ! git merge-base --is-ancestor "refs/heads/$branch" origin/main; then
+			continue
+		fi
+		if [ -n "$(git -C "$wt_path" status --porcelain)" ]; then
+			continue
+		fi
+		echo "[$(date -Is)] removing worktree for closed ticket branch $branch: $wt_path" >&2
+		git worktree remove "$wt_path" || continue
+		git branch -D "$branch" 2>/dev/null || true
+	done < <(git worktree list --porcelain | awk '/^worktree /{print $2}')
+	git worktree prune
+}
+
 sync_repo
+prune_stale_worktrees
 
 while true; do
 	echo "[$(date -Is)] starting cycle"
 	sync_repo
+	prune_stale_worktrees
 	claude -p "Run the GitHub issue/PR ticket-processing cycle described in CLAUDE.md." \
 		--permission-mode "$CLAUDE_PERMISSION_MODE" \
 		--output-format text \
