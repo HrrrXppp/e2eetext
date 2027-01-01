@@ -204,10 +204,7 @@ data "aws_iam_policy_document" "put_logs" {
   statement {
     effect    = "Allow"
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-    resources = [
-      for g in compact([var.log_group_name, var.ws_log_group_name]) :
-      "arn:aws:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:log-group:${g}:*"
-    ]
+    resources = [for g in compact([var.log_group_name, var.ws_log_group_name]) : "arn:aws:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:log-group:${g}:*"]
   }
 }
 
